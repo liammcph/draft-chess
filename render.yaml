@@ -1,0 +1,36 @@
+# Render Blueprint: in the Render dashboard choose  New > Blueprint  and pick this repo.
+# It creates two things:
+#   1. draft-chess     - web service: serves the game AND runs the realtime backend (WebSockets)
+#   2. draft-chess-db  - Postgres database: stores every game, purchase and move
+# See docs/DEPLOY.md for the step-by-step guide and costs.
+services:
+  - type: web
+    name: draft-chess
+    runtime: node
+    plan: 0.5c-512mb # "Starter": $7/month, always on. Avoid "free": it sleeps after 15 min and drops games.
+    region: oregon # closest to your players: oregon | ohio | virginia | frankfurt | singapore (must match the database)
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    # Your own domain (optional, see docs/DEPLOY.md). You still add the DNS record at your registrar.
+    # domains:
+    #   - play.mythocheck.com          # use your domain's real ending
+    # renderSubdomainPolicy: disabled  # turn off the onrender.com address once the domain works
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: draft-chess-db
+          property: connectionString
+      - key: ADMIN_TOKEN # password for /admin (stats + exports). Render generates it; copy it from the Environment tab.
+        generateValue: true
+
+databases:
+  - name: draft-chess-db
+    plan: 0.1c-256mb # "Basic-256mb": $6/month + $0.30/GB storage. Plenty for a playtest.
+    region: oregon # must match the web service
+    diskSizeGB: 1
+    databaseName: draftchess
+    user: draftchess
+    ipAllowList: [] # only the web service can connect. Add your IP here if you want to query it directly.

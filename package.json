@@ -1,0 +1,22 @@
+{
+  "name": "draft-chess",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prototype chess variant: 8x10 board, 100-point army draft, eight variant pieces. Online multiplayer with server-side validation and full game recording.",
+  "type": "module",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.5.16",
+    "express": "4.22.3",
+    "pg": "8.23.1",
+    "ws": "8.23.0"
+  }
+}

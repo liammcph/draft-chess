@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161512">
+  <meta name="description" content="A chess variant prototype: draft a 100-point army on an 8×10 board.">
+  <title>Draft Chess</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" data-link>
+      <svg viewBox="0 0 100 100" aria-hidden="true"><rect x="8" y="8" width="84" height="84" rx="14" fill="#629924"/><path d="M34 80h38c1-22-2-38-14-50-3-3-4-7-6-11l-5 8c-8 2-14 8-17 17l-4 8c-1 5 3 8 7 5l7-4c3-2 7-2 10-4-4 11-14 17-16 31z" fill="#fff"/></svg>
+      <span>Draft Chess</span>
+    </a>
+    <nav class="topnav" aria-label="Main">
+      <a href="/" data-link data-nav="play">Play</a>
+      <a href="/learn" data-link data-nav="learn">Learn</a>
+      <a href="/pieces" data-link data-nav="pieces">Pieces</a>
+      <a href="/army" data-link data-nav="army">Armies</a>
+    </nav>
+    <div class="top-right">
+      <span id="me-name" class="me-name"></span>
+      <span id="conn" class="conn" data-state="connecting" title="Connecting…"></span>
+      <button id="settings-btn" class="icon-btn" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
+      </button>
+    </div>
+  </header>
+  <div id="banner" class="banner" role="status" hidden></div>
+  <main id="app"></main>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <noscript><p style="padding:20px">This game needs JavaScript enabled.</p></noscript>
+</body>
+</html>
