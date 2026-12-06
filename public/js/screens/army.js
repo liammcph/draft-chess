@@ -91,7 +91,9 @@ export function mount(root) {
     renderBudget();
   }
   function renderBoard() {
-    board.render({ state, ...placeCtl.model(), showCenter: false });
+    // The builder rebuilds the position after every change (piece ids shift when one is
+    // removed), so never animate here: pieces should just appear and disappear.
+    board.render({ state, ...placeCtl.model(), showCenter: false, instant: true });
   }
   function renderBudget() {
     const l = left();

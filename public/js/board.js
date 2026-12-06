@@ -37,10 +37,18 @@ export class BoardView {
     if (this.flipped === !!f) return;
     this.flipped = !!f;
     // Flip instantly: only real moves should animate.
-    this.root.classList.add('no-anim');
+    this.freezeMotion();
     this.layoutSquares();
     if (this.model) this.render(this.model);
-    requestAnimationFrame(() => requestAnimationFrame(() => this.root.classList.remove('no-anim')));
+  }
+
+  /** Suppress piece slides for this frame (whole-position swaps, flips). */
+  freezeMotion() {
+    this.root.classList.add('no-anim');
+    cancelAnimationFrame(this.motionRaf);
+    this.motionRaf = requestAnimationFrame(() => {
+      this.motionRaf = requestAnimationFrame(() => this.root.classList.remove('no-anim'));
+    });
   }
 
   pos(i) {
@@ -151,10 +159,14 @@ export class BoardView {
 
   /**
    * model: { state, selected:[sq], targets:[{sq, kind}], last:{from,to,blast}, zone:[sq],
-   *          hint:[sq], ghost:{type,color,squares}, showCenter, interactiveColor }
+   *          hint:[sq], ghost:{type,color,squares}, showCenter, interactiveColor,
+   *          instant: true to place pieces without sliding (a new position, not a move) }
    */
   render(model) {
     this.model = model;
+    // Piece elements are keyed by piece id. When a whole new position is shown, ids can
+    // point at different pieces, which would make them slide across the board.
+    if (model.instant) this.freezeMotion();
     const s = model.state;
     this.root.classList.toggle('flipped', this.flipped);
     // marks

@@ -21,6 +21,7 @@ export function mount(root) {
   let records = [];
   let inspected = null; // { type, pid }
   let manualFlip = false;
+  let freshPosition = false;
 
   const setupPanel = h('section.panel.trim.narrow');
   const T = tableLayout();
@@ -146,6 +147,7 @@ export function mount(root) {
     records = [];
     inspected = null;
     manualFlip = false;
+    freshPosition = true;
     setupPanel.hidden = true;
     T.el.hidden = false;
     root.classList.add('screen-fit');
@@ -181,9 +183,10 @@ export function mount(root) {
 
   function renderBoard() {
     board.setFlipped(facing() === 'b');
-    const model = { state, last: state.last };
+    const model = { state, last: state.last, instant: freshPosition };
     Object.assign(model, state.phase === 'draft' ? placeCtl.model() : playCtl.model());
     board.render(model);
+    freshPosition = false;
   }
 
   function renderPlates() {

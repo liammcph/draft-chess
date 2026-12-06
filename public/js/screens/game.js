@@ -62,6 +62,7 @@ export function mount(root, [gameId]) {
   let hoverSq = -1;
   let claimWasReady = null;
   let setupChoice = selectedArmy();
+  let renderedPhase = null; // phase shown by the last board render
   const offs = [];
 
   const T = tableLayout();
@@ -296,7 +297,12 @@ export function mount(root, [gameId]) {
     const bottom = you() || 'w';
     board.setFlipped((bottom === 'b') !== manualFlip);
     const s = setupPreview(shownState());
-    const model = { state: s, last: s.last ? { from: s.last.from, to: s.last.to, blast: s.last.blast } : null };
+    // A new phase (e.g. the preset armies being revealed) or a different preview army is a
+    // new position, not a move: place pieces without sliding them.
+    const phase = s.phase === 'over' ? 'play' : s.phase; // a mating move should still animate
+    const instant = phase !== renderedPhase || phase === 'setup';
+    renderedPhase = phase;
+    const model = { state: s, instant, last: s.last ? { from: s.last.from, to: s.last.to, blast: s.last.blast } : null };
     if (review == null && s.phase === 'draft') {
       const pm = placeCtl.model();
       Object.assign(model, pm);

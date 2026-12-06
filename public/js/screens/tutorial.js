@@ -26,6 +26,7 @@ export function mount(root, [which]) {
   let hint = [];
   let timers = [];
   let staticBoard = null;
+  let freshPosition = true; // next board render shows a new position: don't slide pieces
 
   const count = h('span.count');
   const bar = h('div.tut-progress', h('div'));
@@ -207,6 +208,7 @@ export function mount(root, [which]) {
     if (st.kind === 'task') state = E.positionFromPieces(st.position, { turn: 'w' });
     else if (st.kind === 'draft') state = E.newGameState('draft', 'w');
     else if (st.board) staticBoard = buildStatic(st.board);
+    freshPosition = true;
     if (i === steps.length - 1) {
       store.set('dc.' + tut.key, true);
       store.set('dc.tutpos.' + which, 0); // replaying starts from the beginning
@@ -242,14 +244,16 @@ export function mount(root, [which]) {
 
   function renderBoard() {
     const st = step();
+    const instant = freshPosition;
     if (st.kind === 'task') {
-      board.render({ state, ...playCtl.model(), last: state.last, hint, forceDots: true, showCenter: st.piece === 'centurion' });
+      board.render({ state, ...playCtl.model(), last: state.last, hint, forceDots: true, showCenter: st.piece === 'centurion', instant });
     } else if (st.kind === 'draft') {
-      board.render({ state, ...placeCtl.model(), last: state.last, forceDots: true, showCenter: false });
+      board.render({ state, ...placeCtl.model(), last: state.last, forceDots: true, showCenter: false, instant });
     } else if (st.board) {
       const zone = st.board.zone ? [...E.deployZone('w'), ...E.deployZone('b')] : [];
-      board.render({ state: staticBoard, zone, showCenter: false });
-    }
+      board.render({ state: staticBoard, zone, showCenter: false, instant });
+    } else return;
+    freshPosition = false;
   }
 
   function render() {
