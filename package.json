@@ -1,8 +1,8 @@
 {
   "name": "draft-chess",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Prototype chess variant: 8x10 board, 100-point army draft, eight variant pieces. Online multiplayer with server-side validation and full game recording.",
+  "description": "Prototype chess variant: 8x10 board, 100-point army draft, seven variant pieces. Online multiplayer with server-side validation and full game recording.",
   "type": "module",
   "main": "server/index.js",
   "engines": {

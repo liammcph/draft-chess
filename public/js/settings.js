@@ -5,8 +5,7 @@ const DEFAULTS = {
   sound: true,
   showDots: true,
   coords: true,
-  board: 'brown', // brown (lichess-like) | green (chess.com-like) | blue
-  theme: 'dark', // dark | light
+  board: 'brown', // brown (classic wood) | green | blue
   autoFlipLocal: true,
   confirmResign: true,
 };
@@ -17,7 +16,6 @@ const listeners = new Set();
 export function applySettings() {
   const root = document.documentElement;
   root.dataset.board = settings.board;
-  root.dataset.theme = settings.theme;
 }
 
 export function setSetting(key, value) {
@@ -47,15 +45,14 @@ export function openSettings({ onRename, currentName } = {}) {
   };
   const nameInput = h('input.text', { type: 'text', maxlength: '20', value: currentName || '', 'aria-label': 'Display name' });
   const body = h('div.settings',
-    onRename ? h('div.setting.name-row', h('span', 'Display name'), nameInput,
+    onRename ? h('div.setting.name-row', h('span', 'Your name'), nameInput,
       h('button.btn.small', { onclick: () => onRename(nameInput.value) }, 'Save')) : null,
     toggle('sound', 'Sound effects'),
     toggle('showDots', 'Show legal moves'),
     toggle('coords', 'Show board coordinates'),
     toggle('autoFlipLocal', 'Pass & play: turn the board for each player'),
     toggle('confirmResign', 'Ask before resigning'),
-    select('board', 'Board colours', [['brown', 'Brown (lichess style)'], ['green', 'Green (chess.com style)'], ['blue', 'Blue']]),
-    select('theme', 'Page theme', [['dark', 'Dark'], ['light', 'Light']]),
+    select('board', 'Board colours', [['brown', 'Brown'], ['blue', 'Blue'], ['green', 'Green']]),
     h('p.muted.small', 'Settings are saved in this browser only.'),
   );
   modal({ title: 'Settings', body });

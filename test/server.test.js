@@ -220,7 +220,7 @@ test('resign and rematch swaps colours', async () => {
 test('matchmaking with preset armies starts play immediately (armies hidden until reveal)', async () => {
   const E1 = await guest({ name: 'Eve' });
   const F1 = await guest({ name: 'Finn' });
-  const army1 = [{ type: 'medusa', squares: ['d1'] }, { type: 'domino', squares: ['a1', 'a2'] }, { type: 'queen', squares: ['c1'] }];
+  const army1 = [{ type: 'medusa', squares: ['d1'] }, { type: 'centurion', squares: ['a2'] }, { type: 'queen', squares: ['c1'] }];
   const army2 = [{ type: 'rook', squares: ['a1'] }, { type: 'rook', squares: ['h1'] }, { type: 'discus', squares: ['d2'] }];
   E1.send({ t: 'queue', mode: 'preset', army: [{ type: 'queen', squares: ['d1'] }, { type: 'queen', squares: ['c1'] }, { type: 'queen', squares: ['b1'] }, { type: 'queen', squares: ['a1'] }, { type: 'queen', squares: ['f1'] }] });
   assert.equal((await E1.waitFor((m) => m.t === 'error')).code, 'bad_army');
@@ -234,7 +234,7 @@ test('matchmaking with preset armies starts play immediately (armies hidden unti
   const g = await E1.state();
   assert.equal(g.state.phase, 'play');
   const types = Object.values(g.state.pieces).map((p) => p.type);
-  assert.ok(types.includes('medusa') && types.includes('discus') && types.includes('domino'));
+  assert.ok(types.includes('medusa') && types.includes('discus') && types.includes('centurion'));
 });
 
 test('owner dashboard: login, stats and CSV exports', async () => {

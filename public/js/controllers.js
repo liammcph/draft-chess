@@ -2,7 +2,7 @@
 import { legalMoves, sqName, squaresOf, placementOptions, deployZone, budgetLeft } from '/shared/engine.js';
 import { PROMOTION_TYPES, PIECE_META, pieceCost, BUYABLE_TYPES } from '/shared/config.js';
 import { h, modal } from './dom.js';
-import { pieceIcon, showPieceInfo } from './pieces.js';
+import { pieceIcon } from './pieces.js';
 
 export function pickPromotion(color) {
   return new Promise((resolve) => {
@@ -148,19 +148,21 @@ export class PlayController {
 export class PlacementController {
   /**
    * getState(), color() -> 'w'|'b', canPlace() -> bool,
-   * onPlace(type, [sqIndex...]), onChange(), budget(): points left (defaults to the draft budget)
+   * onPlace(type, [sqIndex]), onChange(), budget(): points left (defaults to the draft budget)
    */
   constructor({ getState, color, canPlace, onPlace, onChange, budget }) {
     Object.assign(this, { getState, color, canPlace, onPlace, onChange });
     this.budget = budget || (() => budgetLeft(this.getState(), this.color()));
     this.type = null;
-    this.first = null;
   }
 
   setType(type) {
     this.type = this.type === type ? null : type;
-    this.first = null;
     this.onChange?.();
+  }
+
+  clear() {
+    this.type = null;
   }
 
   affordable(type) {
@@ -174,80 +176,49 @@ export class PlacementController {
 
   tap(sq) {
     if (!this.type || !this.canPlace()) return false;
-    const opts = this.options();
-    if (this.type !== 'domino') {
-      if (opts.some((o) => o[0] === sq)) {
-        this.place([sq]);
-        return true;
-      }
-      return false;
-    }
-    if (this.first == null || sq === this.first) {
-      this.first = this.first === sq ? null : opts.some((o) => o.includes(sq)) ? sq : null;
-      this.onChange?.();
-      return this.first != null;
-    }
-    if (opts.some((o) => o.includes(this.first) && o.includes(sq))) {
-      this.place([this.first, sq]);
-      return true;
-    }
-    if (opts.some((o) => o.includes(sq))) {
-      this.first = sq;
-      this.onChange?.();
-      return true;
-    }
-    return false;
+    if (!this.options().some((o) => o[0] === sq)) return false;
+    this.place([sq]);
+    return true;
   }
 
   place(squares) {
     const type = this.type;
-    this.first = null;
     this.onPlace(type, squares);
     if (!this.affordable(type)) this.type = null;
     this.onChange?.();
   }
 
   model() {
-    const color = this.color();
-    const zone = deployZone(color);
+    const zone = deployZone(this.color());
     if (!this.type || !this.canPlace()) return { zone: this.canPlace() ? zone : [], targets: [] };
-    const opts = this.options();
-    let squares;
-    if (this.type === 'domino' && this.first != null) {
-      squares = opts.filter((o) => o.includes(this.first)).map((o) => (o[0] === this.first ? o[1] : o[0]));
-    } else {
-      squares = [...new Set(opts.flat())];
-    }
-    return {
-      zone,
-      targets: squares.map((sq) => ({ sq, kind: 'place' })),
-      selected: this.first != null ? [this.first] : [],
-    };
+    const squares = [...new Set(this.options().flat())];
+    return { zone, targets: squares.map((sq) => ({ sq, kind: 'place' })), selected: [] };
   }
 }
 
-/** Shop of buyable pieces. Returns { el, update() }. */
-export function shop({ getBudget, getSelected, onSelect, enabled = () => true, color = () => 'w' }) {
-  const buttons = new Map();
+/**
+ * Shop of buyable pieces: a coin with the cost, the piece and its name.
+ * Tiles stay tappable when you can't buy (so you can read about a piece):
+ * onPick(type) decides what a tap does. Returns { el, update() }.
+ */
+export function shop({ getBudget, getSelected, onPick, canBuy = () => true, color = () => 'w' }) {
+  const tiles = new Map();
   const el = h('div.shop', BUYABLE_TYPES.map((t) => {
-    const btn = h('button.shop-item', { type: 'button', onclick: () => onSelect(t), 'aria-label': `${PIECE_META[t].name}, ${pieceCost(t)} points` },
-      pieceIcon(t, color()), h('span.shop-name', PIECE_META[t].name), h('span.shop-cost', String(pieceCost(t))));
-    const info = h('button.shop-info', {
-      type: 'button', 'aria-label': `How the ${PIECE_META[t].name} moves`, title: 'How it moves',
-      onclick: (e) => { e.stopPropagation(); showPieceInfo(t); },
-    }, 'i');
-    const wrap = h('div.shop-cell', btn, info);
-    buttons.set(t, { wrap, btn });
-    return wrap;
+    const btn = h('button.shop-item', { type: 'button', onclick: () => onPick(t) },
+      h('span.coin', String(pieceCost(t))), pieceIcon(t, color()), h('span.shop-name', PIECE_META[t].name));
+    tiles.set(t, btn);
+    return btn;
   }));
   const update = () => {
     const left = getBudget();
-    const on = enabled();
-    for (const [t, { wrap, btn }] of buttons) {
+    const on = canBuy();
+    for (const [t, btn] of tiles) {
       const afford = pieceCost(t) <= left;
-      btn.disabled = !on || !afford;
-      wrap.classList.toggle('selected', getSelected() === t);
-      wrap.classList.toggle('unaffordable', !afford);
+      const sel = getSelected() === t;
+      btn.classList.toggle('off', !on || !afford);
+      btn.classList.toggle('selected', sel);
+      btn.setAttribute('aria-pressed', String(sel));
+      btn.setAttribute('aria-label', `${PIECE_META[t].name}, ${pieceCost(t)} points${afford ? '' : ', not enough points'}`);
     }
   };
   update();

@@ -1,17 +1,21 @@
 // Online game screen: invite/waiting, draft, preset setup, play, review, game over.
-import { h, clear, toast, modal, confirmDialog, fmtClock, copyText, add } from '../dom.js';
+import { h, clear, toast, modal, confirmDialog, fmtClock, copyText, add, icon } from '../dom.js';
 import { net } from '../net.js';
 import { navigate } from '../nav.js';
 import { BoardView } from '../board.js';
 import { PlayController, PlacementController, shop } from '../controllers.js';
-import { pieceIcon, pieceCard, showPieceInfo, renderDiagram } from '../pieces.js';
+import { pieceCard, pieceName } from '../pieces.js';
 import { play, soundForMove } from '../sound.js';
-import { settings } from '../settings.js';
+import { settings, openSettings } from '../settings.js';
 import { listArmies, selectedArmy, selectArmy, armyCost, armyValid } from '../presets.js';
+import {
+  COLOR_NAME, tableLayout, homeButton, renderPlate, statusRow, pieceBrief, infoButton, movesList, reviewButtons, moveLabel, capitalize,
+} from '../ui.js';
 import * as E from '/shared/engine.js';
-import { GAME_TITLE, PIECE_META, BUYABLE_TYPES, STANDARD_TYPES, RULES, pieceCost } from '/shared/config.js';
+import { GAME_TITLE, BUYABLE_TYPES, pieceCost } from '/shared/config.js';
 
-export const COLOR_NAME = { w: 'White', b: 'Black' };
+export const layout = 'fit';
+
 export const REASON_TEXT = {
   checkmate: 'by checkmate',
   resign: 'by resignation',
@@ -46,43 +50,36 @@ const ERRORS = {
 };
 const errText = (e) => ERRORS[e] || String(e || 'Error').replace(/_/g, ' ');
 
-export function moveLabel(rec) {
-  const L = rec.piece === 'pawn' ? '' : PIECE_META[rec.piece].letter;
-  let t = rec.notation.startsWith(L) ? rec.notation.slice(L.length) : rec.notation;
-  if (rec.kind === 'explode') t += ' \u{1F4A5}';
-  if (rec.kind === 'throw') t += ' \u{1F94F}';
-  return h('span', pieceIcon(rec.piece, rec.color), t);
-}
-
 export function mount(root, [gameId]) {
-  root.classList.add('game-main');
   let view = null;
   let receivedAt = Date.now();
   let optimistic = null;
   let review = null;
   let replayCache = null;
-  let inspected = null; // { type, pid }
+  let inspected = null; // { type, pid } — a board piece (pid) or a shop type (pid null)
   let manualFlip = false;
   let busy = false;
   let hoverSq = -1;
   let claimWasReady = null;
+  let setupChoice = selectedArmy();
   const offs = [];
 
-  const topBar = h('div.player-bar');
-  const bottomBar = h('div.player-bar');
-  const boardHost = h('div.board-host');
-  const statusCard = h('section.card', h('div.status', 'Loading game…'));
-  const phaseCard = h('section.card');
-  const controlsCard = h('section.card');
-  const infoCard = h('section.card.info-card');
-  add(root, h('div.game', h('div.board-col', topBar, boardHost, bottomBar), h('div.side-col', statusCard, phaseCard, controlsCard, infoCard)));
+  const T = tableLayout();
+  const statusSec = h('section.status-sec');
+  const phaseSec = h('section.phase-sec');
+  const controlsSec = h('section.controls-sec');
+  const dock = h('div.panel.dock', statusSec, phaseSec, controlsSec);
+  const infoPanel = h('section.panel.info-panel.desk-only');
+  add(T.side, dock, infoPanel);
+  add(root, T.el);
+  add(statusSec, statusRow({ headline: 'Loading game…' }));
 
   const you = () => view?.you ?? null;
   const liveState = () => optimistic || view?.state;
   const isActive = () => view?.status === 'active';
   const myDraftTurn = () => isActive() && liveState().phase === 'draft' && liveState().draft.turn === you();
-  const myPlayTurn = () => isActive() && liveState().phase === 'play' && liveState().turn === you();
   const idleNow = () => (view ? view.idleMs + (Date.now() - receivedAt) : 0);
+  const budgetLeft = () => (liveState()?.draft && you() ? E.budgetLeft(liveState(), you()) : 0);
 
   function moveInputs() {
     return view.log.filter((e) => e.type === 'move').map((e) => ({ from: e.data.from, to: e.data.to, promo: e.data.promo || undefined }));
@@ -110,18 +107,32 @@ export function mount(root, [gameId]) {
     onChange: () => {
       renderBoard();
       shopUi.update();
-      if (placeCtl.type) inspect({ type: placeCtl.type }, true);
+      renderStatus();
+      renderInfo();
     },
   });
   const shopUi = shop({
-    getBudget: () => (liveState()?.draft && you() ? E.budgetLeft(liveState(), you()) : 0),
+    getBudget: budgetLeft,
     getSelected: () => placeCtl.type,
-    onSelect: (t) => placeCtl.setType(t),
-    enabled: () => myDraftTurn(),
+    canBuy: () => myDraftTurn(),
     color: () => you() || 'w',
+    onPick: (t) => {
+      if (myDraftTurn() && !busy && pieceCost(t) <= budgetLeft()) {
+        placeCtl.setType(t);
+        inspected = placeCtl.type ? { type: t, pid: null } : null;
+      } else {
+        placeCtl.clear();
+        inspected = { type: t, pid: null };
+        if (myDraftTurn()) toast(`Not enough points for a ${pieceName(t)}.`);
+      }
+      shopUi.update();
+      renderBoard();
+      renderStatus();
+      renderInfo();
+    },
   });
 
-  const board = new BoardView(boardHost, {
+  const board = new BoardView(T.boardHost, {
     onTap: (sq) => onTap(sq),
     onDrop: (a, b) => playCtl.drop(a, b),
     canDrag: (sq) => review == null && liveState()?.phase === 'play' && playCtl.canDrag(sq),
@@ -145,8 +156,9 @@ export function mount(root, [gameId]) {
     playCtl.tap(sq);
   }
 
-  function inspect(p, isType = false) {
-    inspected = isType ? { type: p.type, pid: null } : { type: p.type, pid: p.id };
+  function inspect(p) {
+    inspected = p ? { type: p.type, pid: p.id ?? null } : null;
+    renderStatus();
     renderInfo();
   }
 
@@ -171,6 +183,7 @@ export function mount(root, [gameId]) {
       return;
     }
     optimistic = r.state;
+    inspected = null;
     play(soundForMove(r.record));
     if (r.record.kind === 'explode') board.flash(r.state.last.blast);
     renderAll();
@@ -185,6 +198,7 @@ export function mount(root, [gameId]) {
       return;
     }
     optimistic = r.state;
+    inspected = null;
     play('place');
     renderAll();
     sendAction({ type: 'place', piece: type, squares: names });
@@ -193,18 +207,24 @@ export function mount(root, [gameId]) {
   async function finishDraft() {
     const left = E.budgetLeft(liveState(), you());
     if (left >= Math.min(...BUYABLE_TYPES.map(pieceCost))) {
-      const ok = await confirmDialog(`You still have ${left} points to spend. Finish buying anyway?`, { ok: 'Done buying', title: 'Finish your draft?' });
+      const ok = await confirmDialog(`You still have ${left} points. Finish buying anyway?`, { ok: 'Done buying', title: 'Finish your draft?' });
       if (!ok) return;
     }
+    placeCtl.clear();
     sendAction({ type: 'done' });
   }
 
   async function resign() {
     if (settings.confirmResign) {
-      const ok = await confirmDialog('Resign this game? Your opponent will be awarded the win.', { ok: 'Resign', danger: true, title: 'Resign?' });
+      const ok = await confirmDialog('Your opponent will be awarded the win.', { ok: 'Resign', danger: true, title: 'Resign this game?' });
       if (!ok) return;
     }
     sendAction({ type: 'resign' });
+  }
+
+  function flip() {
+    manualFlip = !manualFlip;
+    renderAll();
   }
 
   // -------------------------------------------------------- server state --
@@ -221,10 +241,12 @@ export function mount(root, [gameId]) {
         if (e.type === 'move' && !mine) {
           play(soundForMove(e.data));
           if (e.data.kind === 'explode' && e.data.blast) board.flash(e.data.blast.map(E.sqIndex));
+          inspected = null;
         } else if (e.type === 'place' && !mine) play('place');
         else if (e.type === 'play_start') {
           play('turn');
-          toast(v.mode === 'preset' ? 'Armies revealed! White moves first.' : 'Draft complete! White moves first.', 'ok');
+          inspected = null;
+          toast(v.mode === 'preset' ? 'Armies revealed. White moves first.' : 'Draft complete. White moves first.', 'ok');
         } else if (e.type === 'game_end') play('end');
         else if (e.type === 'join' && !mine) {
           toast(`${e.data?.name || 'Your opponent'} joined the game`, 'ok');
@@ -237,17 +259,18 @@ export function mount(root, [gameId]) {
       if (myTurnNow && document.visibilityState === 'hidden') play('turn');
     }
     if (playCtl.selected != null && !v.state.pieces[playCtl.selected]) playCtl.reset();
+    if (placeCtl.type && !myDraftTurn()) placeCtl.clear();
     if (review != null && review >= replayStates().length - 1) review = null;
     if (prev && prev.status === 'active' && v.status !== 'active') setTimeout(showGameOver, 600);
-    if (!prev && !inspected) inspected = null;
     renderAll();
   }
 
   // ----------------------------------------------------------- rendering --
   function renderAll() {
     if (!view) return;
+    dock.dataset.phase = view.status === 'active' ? liveState().phase : view.status;
     renderBoard();
-    renderBars();
+    renderPlates();
     renderStatus();
     renderPhase();
     renderControls();
@@ -255,19 +278,31 @@ export function mount(root, [gameId]) {
     updateTitle();
   }
 
+  /** In preset setup, show the army you're about to bring on your own back ranks. */
+  function setupPreview(s) {
+    const me = you();
+    if (!me || s.phase !== 'setup') return s;
+    const items = view.setup?.ready?.[me] ? view.setup.mine : setupChoice?.items;
+    if (!items || !armyValid(items)) return s;
+    const v = E.validateArmy(s, me, items);
+    if (!v.ok) return s;
+    const p = E.cloneState(s);
+    for (const pl of v.placements) E.addPiece(p, pl.type, me, pl.squares);
+    return p;
+  }
+
   function renderBoard() {
     if (!view) return;
     const bottom = you() || 'w';
     board.setFlipped((bottom === 'b') !== manualFlip);
-    const s = shownState();
+    const s = setupPreview(shownState());
     const model = { state: s, last: s.last ? { from: s.last.from, to: s.last.to, blast: s.last.blast } : null };
     if (review == null && s.phase === 'draft') {
       const pm = placeCtl.model();
       Object.assign(model, pm);
       if (!myDraftTurn()) model.zone = [];
       if (placeCtl.type && hoverSq >= 0 && pm.targets.some((t) => t.sq === hoverSq)) {
-        model.ghost = { type: placeCtl.type, color: you(), squares: placeCtl.first != null ? [placeCtl.first, hoverSq] : [hoverSq] };
-        if (placeCtl.type === 'domino' && placeCtl.first == null) model.ghost = null;
+        model.ghost = { type: placeCtl.type, color: you(), squares: [hoverSq] };
       }
     } else {
       Object.assign(model, playCtl.model());
@@ -275,33 +310,38 @@ export function mount(root, [gameId]) {
     board.render(model);
   }
 
-  function renderBars() {
-    const bottom = (you() || 'w') === 'w' ? !manualFlip : manualFlip;
-    bar(bottom ? bottomBar : topBar, 'w');
-    bar(bottom ? topBar : bottomBar, 'b');
+  function renderPlates() {
+    const bottomIsWhite = (you() || 'w') === 'w' ? !manualFlip : manualFlip;
+    plate(bottomIsWhite ? T.bottom : T.top, 'w', !bottomIsWhite);
+    plate(bottomIsWhite ? T.top : T.bottom, 'b', bottomIsWhite);
   }
 
-  function bar(el, color) {
-    clear(el);
+  function plate(el, color, isTop) {
     const p = view.players[color];
     const s = liveState();
-    add(el, 
-      h('span.swatch.' + color, { title: COLOR_NAME[color] }),
-      p ? h('span.presence' + (p.online ? '.on' : ''), { title: p.online ? 'Online' : 'Offline' }) : null,
-      h('span.pname', p ? p.name : 'Waiting for a player…'),
-      p?.you ? h('span.tag', '(you)') : null,
-      h('span.captured', (s.graveyard || []).filter((g) => g.color !== color).map((g) => pieceIcon(g.type, g.color))),
-    );
-    if (view.status === 'waiting') return;
-    const acting = view.toAct.includes(color);
-    if (s.phase === 'draft' && s.draft) {
-      const left = E.budgetLeft(s, color);
-      add(el, h('span.clock' + (acting ? '.active' : ''), s.draft.done[color] ? `Done · ${left} left` : `${left} pts`));
-    } else if (s.phase === 'setup') {
-      add(el, h('span.clock' + (acting ? '.active' : ''), view.setup?.ready?.[color] ? 'Ready' : 'Choosing…'));
-    } else if (s.phase === 'play' && isActive()) {
-      add(el, h('span.clock' + (acting ? '.active' : ''), { dataset: { clock: color }, title: 'Time spent on this move' }, acting ? fmtClock(idleNow()) : '–'));
+    let meter = null;
+    let meterAttrs = null;
+    const acting = view.status === 'active' && view.toAct.includes(color);
+    if (view.status !== 'waiting') {
+      if (s.phase === 'draft' && s.draft) {
+        const left = E.budgetLeft(s, color);
+        meter = s.draft.done[color] ? `Done · ${left}` : `${left} pts`;
+      } else if (s.phase === 'setup') {
+        meter = view.setup?.ready?.[color] ? 'Ready' : 'Choosing…';
+      } else if (s.phase === 'play' && isActive()) {
+        meter = acting ? fmtClock(idleNow()) : '–';
+        meterAttrs = { dataset: { clock: color }, title: 'Time spent on this move' };
+      }
     }
+    renderPlate(el, {
+      color,
+      name: p ? p.name : 'Waiting for a player…',
+      online: p ? !!p.online : null,
+      you: !!p?.you,
+      captured: (s.graveyard || []).filter((g) => g.color !== color),
+      meter, meterAttrs, active: acting,
+      lead: isTop ? homeButton() : null,
+    });
   }
 
   function claimRemaining() {
@@ -309,58 +349,96 @@ export function mount(root, [gameId]) {
     return Math.max(0, view.claim.inMs - (Date.now() - receivedAt));
   }
 
+  function inspectedLive() {
+    if (!inspected) return null;
+    if (inspected.pid == null) return { type: inspected.type, live: null };
+    const p = shownState().pieces[inspected.pid];
+    if (!p) return null;
+    const s = shownState();
+    const frozen = (s.phase === 'play' || s.phase === 'over') && E.frozenSet(s).has(p.id);
+    return { type: p.type, live: { ...p, frozen } };
+  }
+
+  /** Sub line: the inspected piece (phones), otherwise a hint or the last move. */
+  function subLine(fallback) {
+    const ins = inspectedLive();
+    if (!ins) return fallback;
+    const owner = ins.live ? (ins.live.color === you() ? 'Your' : COLOR_NAME[ins.live.color]) : '';
+    return [h('span.mob-only', pieceBrief(ins.type, { color: ins.live?.color || you() || 'w', owner })), fallback ? h('span.desk-only', fallback) : null];
+  }
+
+  function lastMoveText() {
+    if (review != null) return `Viewing move ${review} of ${moveInputs().length}.`;
+    const moves = view.log.filter((e) => e.type === 'move');
+    const last = moves[moves.length - 1];
+    if (!last) return 'White moves first.';
+    return h('span', `Last move (${last.color === you() ? 'you' : COLOR_NAME[last.color]}): `, moveLabel(last.data));
+  }
+
   function renderStatus() {
-    clear(statusCard);
+    clear(statusSec);
     const v = view;
     const s = liveState();
     const me = you();
-    let main = '';
-    let sub = null;
+    let headline = '';
     let cls = '';
+    let sub = null;
+    const actions = [];
+    const ins = inspectedLive();
+    if (ins) actions.push(h('span.mob-only', infoButton(ins.type, ins.live)));
     if (v.status === 'waiting') {
-      main = me ? 'Waiting for your friend to join' : 'This game needs one more player';
+      if (me) {
+        headline = 'Waiting for your friend';
+        sub = 'The game starts as soon as they open your link.';
+      } else {
+        const host = v.players.w || v.players.b;
+        headline = `${host?.name || 'Someone'} invited you`;
+        sub = `${v.mode === 'draft' ? 'Draft' : 'Preset armies'} · you play ${COLOR_NAME[v.players.w ? 'b' : 'w']}`;
+      }
     } else if (v.status === 'active') {
       if (s.phase === 'draft') {
         const t = s.draft.turn;
-        if (t === me) {
-          main = 'Your pick';
-          cls = 'your-turn';
-          sub = 'Choose a piece below, then tap a highlighted square in your back two rows.';
-        } else if (me) {
-          main = s.draft.done[me] ? 'You’re done buying' : 'Opponent is picking…';
-          sub = s.draft.done[me] ? 'Your opponent is still buying pieces.' : 'You can tap any piece to read how it moves while you wait.';
-        } else main = `${COLOR_NAME[t]} is picking`;
+        if (!me) headline = `${COLOR_NAME[t]} is picking`;
+        else if (s.draft.done[me]) headline = 'You’re done buying';
+        else if (t === me) { headline = 'Your pick'; cls = 'your-turn'; }
+        else headline = 'Opponent is picking…';
+        let hint = 'Tap any piece to see how it moves.';
+        if (me && s.draft.done[me]) hint = 'Waiting for your opponent to finish buying.';
+        else if (myDraftTurn()) hint = placeCtl.type ? `Tap a gold dot to place your ${pieceName(placeCtl.type)}.` : 'Pick a piece, then tap a gold dot in your back two rows.';
+        sub = subLine(hint);
+        if (me && !s.draft.done[me]) actions.push(h('button.btn.primary', { disabled: !myDraftTurn() || busy, onclick: finishDraft }, 'Done buying'));
       } else if (s.phase === 'setup') {
-        main = me ? (v.setup.ready[me] ? 'Waiting for your opponent’s army' : 'Choose your army') : 'Players are choosing armies';
-        cls = me && !v.setup.ready[me] ? 'your-turn' : '';
-      } else if (s.phase === 'play') {
-        if (s.turn === me) {
-          main = 'Your move';
-          cls = 'your-turn';
-        } else main = me ? 'Opponent’s move' : `${COLOR_NAME[s.turn]} to move`;
+        const ready = me && v.setup.ready[me];
+        headline = !me ? 'Players are choosing armies' : ready ? 'Waiting for your opponent' : 'Choose your army';
+        cls = me && !ready ? 'your-turn' : '';
+        sub = !me ? null : ready ? 'Both armies are revealed at the same moment.' : 'Your opponent can’t see it until you’re both ready.';
+      } else {
+        if (s.turn === me) { headline = 'Your move'; cls = 'your-turn'; } else headline = me ? 'Opponent’s move' : `${COLOR_NAME[s.turn]} to move`;
         if (s.check) {
-          main += s.check === me ? ': you’re in check!' : ': check!';
+          headline = s.check === me ? 'Check! Your move' : me ? 'Check!' : `${COLOR_NAME[s.check]} is in check`;
           cls = 'check';
         }
+        sub = subLine(lastMoveText());
       }
     } else {
       const r = v.result || {};
-      if (!r.winner) main = v.status === 'finished' ? 'Draw' : v.status === 'abandoned' ? 'Game abandoned' : 'Game closed';
-      else if (me) main = r.winner === me ? 'You won' : 'You lost';
-      else main = `${COLOR_NAME[r.winner]} won`;
-      sub = REASON_TEXT[r.reason] ? capitalize(REASON_TEXT[r.reason]) + '.' : r.reason;
+      if (!r.winner) headline = v.status === 'finished' ? 'Draw' : v.status === 'abandoned' ? 'Game abandoned' : 'Game closed';
+      else if (me) headline = r.winner === me ? 'You won' : 'You lost';
+      else headline = `${COLOR_NAME[r.winner]} won`;
+      cls = me && r.winner === me ? 'your-turn' : '';
+      sub = subLine(REASON_TEXT[r.reason] ? capitalize(REASON_TEXT[r.reason]) + '.' : r.reason);
     }
-    add(statusCard, h('div.status' + (cls ? '.' + cls : ''), main), sub ? h('div.substatus', sub) : null);
-    if (!me && v.status !== 'waiting') add(statusCard, h('div.spectating', `You are watching${v.spectators > 1 ? ` with ${v.spectators - 1} other${v.spectators > 2 ? 's' : ''}` : ''}.`));
+    add(statusSec, statusRow({ headline, cls, sub, actions }));
+    if (!me && v.status !== 'waiting') add(statusSec, h('div.spectating', `You’re watching${v.spectators > 1 ? ` with ${v.spectators - 1} other${v.spectators > 2 ? 's' : ''}` : ''}.`));
 
-    // claim
+    // claim the win
     const rem = claimRemaining();
     if (me && v.claim && isActive()) {
       const gone = v.claim.reason === 'opponent_disconnected';
       if (gone || idleNow() > 120_000) {
         claimWasReady = rem === 0;
-        add(statusCard, h('div.notice.warn',
-          h('div', gone ? 'Your opponent has disconnected.' : 'Your opponent hasn’t moved for a while.', ' ',
+        add(statusSec, h('div.notice.warn',
+          h('div', gone ? 'Your opponent disconnected. ' : 'Your opponent hasn’t moved for a while. ',
             rem > 0 ? h('span', 'You can claim the win in ', h('strong', { dataset: { countdown: '1' } }, fmtClock(rem)), '.') : 'You can claim the win now, or keep waiting.'),
           h('div.row', h('button.btn.small.primary', { disabled: rem > 0, onclick: () => sendAction({ type: 'claim' }) }, 'Claim win'))));
       }
@@ -368,175 +446,107 @@ export function mount(root, [gameId]) {
     if (me && isActive() && v.toAct.includes(me) && v.toAct.length === 1) {
       const left = v.timers.idleClaimSeconds * 1000 - idleNow();
       if (left < v.timers.idleClaimSeconds * 500) {
-        add(statusCard, h('div.notice.warn', 'Still there? If you don’t act within ', h('strong', { dataset: { idlewarn: '1' } }, fmtClock(left)), ', your opponent may claim the win.'));
+        add(statusSec, h('div.notice.warn', 'Still there? Act within ', h('strong', { dataset: { idlewarn: '1' } }, fmtClock(left)), ' or your opponent may claim the win.'));
       }
     }
     // draw offers
     if (me && isActive() && v.drawOffer) {
       if (v.drawOffer !== me) {
-        add(statusCard, h('div.notice', 'Your opponent offers a draw.',
+        add(statusSec, h('div.notice', 'Your opponent offers a draw.',
           h('div.row', h('button.btn.small.primary', { onclick: () => sendAction({ type: 'draw_accept' }) }, 'Accept draw'),
             h('button.btn.small', { onclick: () => sendAction({ type: 'draw_decline' }) }, 'Decline'))));
-      } else add(statusCard, h('div.notice', 'You offered a draw. Waiting for a reply…'));
+      } else add(statusSec, h('div.notice', 'You offered a draw. Waiting for a reply…'));
     }
     // rematch
     if (me && !isActive() && v.status !== 'waiting' && v.rematch && !v.rematch.nextId) {
       if (v.rematch.offeredBy !== me && !v.rematch.declined) {
-        add(statusCard, h('div.notice', 'Your opponent wants a rematch.',
+        add(statusSec, h('div.notice', 'Your opponent wants a rematch.',
           h('div.row', h('button.btn.small.primary', { onclick: () => net.send({ t: 'rematch', gameId }) }, 'Accept rematch'),
             h('button.btn.small', { onclick: () => net.send({ t: 'rematch', gameId, decline: true }) }, 'Decline'))));
       } else if (v.rematch.offeredBy === me) {
-        add(statusCard, h('div.notice', v.rematch.declined ? 'Your opponent declined the rematch.' : 'Rematch offered. Waiting for your opponent…'));
+        add(statusSec, h('div.notice', v.rematch.declined ? 'Your opponent declined the rematch.' : 'Rematch offered. Waiting for your opponent…'));
       }
     }
   }
 
   function renderPhase() {
-    clear(phaseCard);
+    clear(phaseSec);
     const v = view;
     const s = liveState();
     if (v.status === 'waiting') return renderWaiting();
-    if (s.phase === 'draft' || (s.phase === 'over' && s.endedInPhase === 'draft')) return renderDraft();
-    if (s.phase === 'setup' || (s.phase === 'over' && s.endedInPhase === 'setup')) return renderSetup();
+    if (s.phase === 'draft') return renderDraft();
+    if (s.phase === 'setup') return renderSetup();
+    if (s.phase === 'over' && s.endedInPhase !== 'play') return null;
     return renderMoves();
   }
 
   function renderWaiting() {
     const v = view;
     const url = `${location.origin}/g/${gameId}`;
-    const modeName = v.mode === 'draft' ? 'Draft' : 'Preset armies';
     if (you()) {
       const input = h('input.text', { value: url, readonly: true, 'aria-label': 'Invite link', onfocus: (e) => e.target.select() });
-      add(phaseCard, 
-        h('h3', 'Invite a friend'),
-        h('p', 'Send this link to a friend. The game starts as soon as they open it and tap Join.'),
+      add(phaseSec,
         h('div.share-box', input,
-          h('button.btn.primary', { onclick: async () => toast((await copyText(url)) ? 'Link copied' : 'Copy failed. Select the link and copy it.', 'ok') }, 'Copy'),
-          navigator.share ? h('button.btn', { onclick: () => navigator.share({ title: GAME_TITLE, text: `Play ${GAME_TITLE} with me!`, url }).catch(() => {}) }, 'Share') : null),
-        h('p.muted.small', `Mode: ${modeName}. You play ${COLOR_NAME[you()]}. Keep this page open, or come back to it from the home page.`),
+          h('button.btn.primary', { onclick: async () => toast((await copyText(url)) ? 'Link copied' : 'Copy failed. Select the link and copy it.', 'ok') }, icon('copy'), 'Copy'),
+          navigator.share ? h('button.btn', { 'aria-label': 'Share', onclick: () => navigator.share({ title: GAME_TITLE, text: `Play ${GAME_TITLE} with me!`, url }).catch(() => {}) }, icon('share')) : null),
+        h('p.muted.small', { style: { margin: 0 } }, `${v.mode === 'draft' ? 'Draft' : 'Preset armies'} · you play ${COLOR_NAME[you()]} · the link works for 24 hours.`),
       );
     } else {
-      const host = v.players.w || v.players.b;
       const openColor = v.players.w ? 'b' : 'w';
-      add(phaseCard, 
-        h('h3', `${host?.name || 'Someone'} invited you to play`),
-        h('p', `Mode: ${modeName}. You will play ${COLOR_NAME[openColor]}.`),
+      add(phaseSec,
         h('button.btn.primary.big.block', { onclick: () => net.send({ t: 'sit', gameId }) }, `Join as ${COLOR_NAME[openColor]}`),
-        h('p.muted.small', { style: { marginTop: '8px' } }, 'New to the game? ', h('a', { href: '/learn/chess', 'data-link': '' }, 'Take the 3-minute tutorial'), ' first. The invite stays open for 24 hours.'),
+        h('p.muted.small', { style: { margin: '8px 0 0', textAlign: 'center' } }, 'New here? ', h('a', { href: '/learn/chess', 'data-link': '' }, 'Take the 3-minute tutorial'), ' first.'),
       );
     }
-  }
-
-  function draftLog() {
-    const entries = view.log.filter((e) => e.type === 'place' || e.type === 'draft_done' || e.type === 'draft_auto_done');
-    if (!entries.length) return h('div.draft-log', h('div.muted', 'No pieces bought yet.'));
-    return h('div.draft-log', entries.slice().reverse().map((e) => {
-      const who = e.color === you() ? 'You' : COLOR_NAME[e.color];
-      if (e.type === 'place') return h('div', h('span.swatch.' + e.color), pieceIcon(e.data.piece, e.color), `${who}: ${PIECE_META[e.data.piece].name} on ${e.data.squares.join('–')}`, h('span.muted', ` (${e.data.cost})`));
-      return h('div', h('span.swatch.' + e.color), `${who} finished buying (${e.data?.budgetLeft ?? 0} left)${e.type === 'draft_auto_done' ? ', nothing else affordable' : ''}`);
-    }));
   }
 
   function renderDraft() {
     const s = liveState();
     const me = you();
-    if (!me || s.phase !== 'draft') {
-      add(phaseCard, h('h3', 'Draft'), draftLog());
-      return;
-    }
-    const left = E.budgetLeft(s, me);
-    const done = s.draft.done[me];
+    if (!me || s.draft.done[me]) return;
     shopUi.update();
-    const hint = placeCtl.type
-      ? placeCtl.type === 'domino'
-        ? (placeCtl.first == null ? 'Domino: tap the first of two side-by-side squares.' : 'Now tap a square next to it for the other half.')
-        : `Tap a highlighted square on the board to place your ${PIECE_META[placeCtl.type].name}.`
-      : myDraftTurn() ? 'Pick a piece to buy. Tap ⓘ to see how it moves.' : '';
-    add(phaseCard, 
-      h('div.row', h('h3.grow', done ? 'Your army is ready' : 'Buy your army'),
-        h('span.muted.small', s.draft.first === me ? 'You picked first' : 'Opponent picked first')),
-      h('div.budget', h('div.budget-bar', h('div', { style: { width: (left / s.draft.budget) * 100 + '%' } })), h('strong', `${left} / ${s.draft.budget} pts`)),
-      done ? null : shopUi.el,
-      hint ? h('p.muted.small', { style: { margin: '8px 0 0' } }, hint) : null,
-      done ? null : h('div.row', { style: { marginTop: '10px' } },
-        h('button.btn.block', { disabled: !myDraftTurn() || busy, onclick: finishDraft }, 'Done buying')),
-      h('details', { style: { marginTop: '10px' }, open: done || undefined }, h('summary', 'Draft log'), draftLog()),
-    );
+    add(phaseSec, shopUi.el);
   }
 
   function renderSetup() {
     const v = view;
     const me = you();
-    const s = liveState();
-    if (!me || s.phase !== 'setup') {
-      add(phaseCard, h('h3', 'Army selection'), h('p.muted', `White: ${v.setup?.ready?.w ? 'ready' : 'choosing…'} · Black: ${v.setup?.ready?.b ? 'ready' : 'choosing…'}`));
-      return;
-    }
-    if (v.setup.ready[me]) {
-      add(phaseCard, h('h3', 'Army locked in'),
-        h('p.muted', 'Both armies are revealed at the same moment once your opponent is ready.'),
-        armyPreview(v.setup.mine));
-      return;
-    }
+    if (!me || v.setup.ready[me]) return;
     const armies = listArmies();
-    let chosen = selectedArmy();
-    const preview = h('div.army-preview');
-    const sel = h('select', { 'aria-label': 'Army' }, armies.map((a) => h('option', { value: a.id }, `${a.name} (${armyCost(a.items)} pts)${armyValid(a.items) ? '' : ' \u2013 needs fixing'}`)));
-    sel.value = chosen.id;
-    const readyBtn = h('button.btn.primary.block', { onclick: () => sendAction({ type: 'army', items: chosen.items }) }, 'Ready');
-    const showPreview = () => {
-      const ok = armyValid(chosen.items);
-      readyBtn.disabled = busy || !ok;
-      add(clear(preview), ok ? armyPreview(chosen.items) : h('p.notice.warn', 'This army no longer fits the current rules (budget or squares changed). Fix it in the Army builder, or pick another.'));
-    };
+    if (!armies.some((a) => a.id === setupChoice?.id)) setupChoice = armies[0];
+    const sel = h('select', { 'aria-label': 'Army' }, armies.map((a) => h('option', { value: a.id }, `${a.name} (${armyCost(a.items)} pts)${armyValid(a.items) ? '' : ' – needs fixing'}`)));
+    sel.value = setupChoice.id;
+    const ok = armyValid(setupChoice.items);
     sel.addEventListener('change', () => {
-      chosen = armies.find((a) => a.id === sel.value);
-      selectArmy(chosen.id);
-      showPreview();
+      setupChoice = armies.find((a) => a.id === sel.value);
+      selectArmy(setupChoice.id);
+      renderPhase();
+      renderBoard();
     });
-    showPreview();
-    add(phaseCard, 
-      h('h3', 'Choose your army'),
-      h('p.muted.small', 'Your opponent can’t see it until both of you are ready.'),
-      h('div.row', sel, h('a.btn.small', { href: '/army', 'data-link': '' }, 'Build a new army')),
-      preview,
-      readyBtn,
+    add(phaseSec,
+      h('div.army-row', { style: { margin: 0 } }, sel, h('a.btn.small', { href: '/army', 'data-link': '' }, 'Edit')),
+      ok ? null : h('p.notice.warn', 'This army no longer fits the current rules. Fix it in the army builder or pick another.'),
+      h('button.btn.primary.block', { style: { marginTop: '10px' }, disabled: busy || !ok, onclick: () => sendAction({ type: 'army', items: setupChoice.items }) }, 'Ready'),
     );
   }
 
   function renderMoves() {
-    const moves = view.log.filter((e) => e.type === 'move');
-    const cur = review ?? moves.length;
-    const rows = [];
-    for (let i = 0; i < moves.length; i += 2) {
-      const cell = (k) => {
-        const e = moves[k];
-        if (!e) return h('td');
-        return h('td.mv' + (cur === k + 1 ? '.current' : ''), { onclick: () => setReview(k + 1) }, moveLabel(e.data));
-      };
-      rows.push(h('tr', h('td.num', `${i / 2 + 1}.`), cell(i), cell(i + 1)));
-    }
-    const list = h('div.move-list', moves.length ? h('table', h('tbody', rows)) : h('div.empty', 'No moves yet.'));
-    const nav = h('div.nav-buttons',
-      h('button.btn.small', { onclick: () => setReview(0), 'aria-label': 'First position', title: 'First (Home)' }, '⏮'),
-      h('button.btn.small', { onclick: () => step(-1), 'aria-label': 'Previous move', title: 'Previous (←)' }, '◀'),
-      h('button.btn.small', { onclick: () => step(1), 'aria-label': 'Next move', title: 'Next (→)' }, '▶'),
-      h('button.btn.small', { onclick: () => setReview(null), 'aria-label': 'Latest position', title: 'Latest (End)' }, '⏭'));
-    add(phaseCard, h('h3', 'Moves'), list, nav,
-      review != null ? h('div.notice', `Viewing the position after move ${review} of ${moves.length}. `, h('button.btn.small', { onclick: () => setReview(null) }, 'Back to the game')) : null,
-      h('details', { style: { marginTop: '10px' } }, h('summary', 'Draft log'), draftLog()));
-    requestAnimationFrame(() => {
-      const c = list.querySelector('.current');
-      if (c) c.scrollIntoView({ block: 'nearest' });
-      else list.scrollTop = list.scrollHeight;
-    });
+    const records = view.log.filter((e) => e.type === 'move').map((e) => e.data);
+    const list = movesList(records, { current: review ?? records.length, onPick: (k) => setReview(k) });
+    const nav = reviewButtons({ first: () => setReview(0), prev: () => step(-1), next: () => step(1), last: () => setReview(null) });
+    add(phaseSec,
+      h('div.moves-head.desk-only', h('h3', 'Moves')),
+      h('div.moves-row', list, nav),
+      review != null ? h('div.notice', `Viewing the position after move ${review}. `, h('button.btn.small', { onclick: () => setReview(null) }, 'Back to the game')) : null);
   }
 
   function setReview(k) {
     const n = replayStates().length - 1;
     review = k == null || k >= n ? null : Math.max(0, k);
     playCtl.reset();
+    inspected = null;
     renderBoard();
+    renderStatus();
     renderPhase();
   }
   function step(d) {
@@ -546,40 +556,37 @@ export function mount(root, [gameId]) {
   }
 
   function renderControls() {
-    clear(controlsCard);
+    clear(controlsSec);
     const v = view;
     const me = you();
     const s = liveState();
-    const btns = [h('button.btn', { onclick: () => { manualFlip = !manualFlip; renderAll(); }, title: 'Flip board (F)' }, 'Flip board')];
+    const over = !isActive() && v.status !== 'waiting';
+    const btns = [h('button.btn' + (over ? '.desk-only' : ''), { onclick: flip, title: 'Flip board (F)' }, icon('flip'), 'Flip')];
     if (me && isActive()) {
-      if (s.phase === 'play') btns.push(h('button.btn', { disabled: v.drawOffer === me, onclick: () => sendAction({ type: 'draw_offer' }) }, v.drawOffer === me ? 'Draw offered' : 'Offer draw'));
-      btns.push(h('button.btn', { onclick: resign }, 'Resign'));
+      if (s.phase === 'play') btns.push(h('button.btn', { disabled: v.drawOffer === me, onclick: () => sendAction({ type: 'draw_offer' }) }, icon('draw'), v.drawOffer === me ? 'Offered' : 'Draw'));
+      btns.push(h('button.btn', { onclick: resign }, icon('flag'), 'Resign'));
     }
     if (me && v.status === 'waiting' && v.isCreator) btns.push(h('button.btn', { onclick: () => net.send({ t: 'cancel', gameId }) }, 'Cancel invite'));
     if (me && !isActive() && v.status !== 'waiting' && v.players.w && v.players.b) {
-      if (v.rematch?.nextId) btns.push(h('button.btn.primary', { onclick: () => navigate('/g/' + v.rematch.nextId) }, 'Go to rematch'));
-      else if (!v.rematch || v.rematch.offeredBy !== me) btns.push(h('button.btn.primary', { onclick: () => net.send({ t: 'rematch', gameId }) }, 'Rematch'));
+      if (v.rematch?.nextId) btns.unshift(h('button.btn.primary', { onclick: () => navigate('/g/' + v.rematch.nextId) }, 'Go to rematch'));
+      else if (!v.rematch || v.rematch.offeredBy !== me) btns.unshift(h('button.btn.primary', { onclick: () => net.send({ t: 'rematch', gameId }) }, 'Rematch'));
       btns.push(h('button.btn', { onclick: () => showGameOver() }, 'Summary'));
     }
     if (!isActive() && v.status !== 'waiting') btns.push(h('a.btn', { href: '/', 'data-link': '' }, 'New game'));
-    add(controlsCard, h('div.controls', btns),
-      h('p.muted.small', { style: { margin: '10px 0 0' } }, `Rules v${v.rulesVersion} · ${v.mode === 'draft' ? 'Draft' : 'Preset'} mode · game ${v.id}`));
+    btns.push(h('button.btn.mob-only.icon-only', { 'aria-label': 'Settings', title: 'Settings', onclick: () => openSettings({ currentName: net.me?.name, onRename: (name) => net.send({ t: 'rename', name }) }) }, icon('gear')));
+    add(controlsSec, h('div.controls', btns),
+      h('p.meta.desk-only', `Rules v${v.rulesVersion} · ${v.mode === 'draft' ? 'Draft' : 'Preset'} · game ${v.id}`));
   }
 
   function renderInfo() {
-    clear(infoCard);
+    clear(infoPanel);
     if (!view) return;
-    const s = shownState();
-    let live = null;
-    if (inspected?.pid != null) live = s.pieces[inspected.pid] || null;
-    if (!inspected || (inspected.pid != null && !live)) {
-      add(infoCard, h('h3', 'Piece info'), h('p.muted', 'Tap any piece on the board to see how it moves.'),
-        h('div.row', [...STANDARD_TYPES, ...BUYABLE_TYPES.filter((t) => !STANDARD_TYPES.includes(t))].map((t) =>
-          h('button.icon-btn', { title: PIECE_META[t].name, 'aria-label': PIECE_META[t].name, onclick: () => showPieceInfo(t) }, pieceIcon(t, you() || 'w')))));
+    const ins = inspectedLive();
+    if (!ins) {
+      add(infoPanel, h('p.muted', { style: { margin: 0 } }, 'Tap any piece, on the board or in the shop, to see how it moves.'));
       return;
     }
-    const frozen = live && (s.phase === 'play' || s.phase === 'over') && E.frozenSet(s).has(live.id);
-    add(infoCard, pieceCard(inspected.type, live ? { ...live, frozen } : null, { compact: true }));
+    add(infoPanel, pieceCard(ins.type, ins.live));
   }
 
   function updateTitle() {
@@ -600,17 +607,18 @@ export function mount(root, [gameId]) {
     else title = `${COLOR_NAME[r.winner]} won`;
     let rating = 0;
     const stars = h('div.stars', [1, 2, 3, 4, 5].map((n) => h('button', {
+      type: 'button',
       'aria-label': `${n} star${n > 1 ? 's' : ''}`,
       onclick: () => {
         rating = n;
         [...stars.children].forEach((b, i) => b.classList.toggle('on', i < n));
       },
-    }, '★')));
-    const comment = h('textarea', { maxlength: '2000', placeholder: 'Anything feel unbalanced, confusing or fun? (optional)' });
+    }, icon('star'))));
+    const comment = h('textarea', { maxlength: '2000', placeholder: 'Anything feel unbalanced, confusing or fun? (optional)', 'aria-label': 'Comment' });
     const body = h('div',
       h('div.result-big', title),
       h('p', { style: { textAlign: 'center' } }, capitalize(REASON_TEXT[r.reason] || r.reason || '') + '.'),
-      me ? h('div', h('p.muted.small', { style: { textAlign: 'center', marginBottom: '0' } }, 'How was this game? Your feedback helps balance the pieces.'), stars, comment) : null);
+      me ? h('div', h('p.muted.small', { style: { textAlign: 'center', marginBottom: '0' } }, 'How was this game? Your rating helps balance the pieces.'), stars, comment) : null);
     const actions = [];
     if (me) {
       actions.push({
@@ -623,7 +631,7 @@ export function mount(root, [gameId]) {
           net.send({ t: 'feedback', gameId, rating: rating || null, comment: comment.value.trim() || null });
           toast('Thanks for the feedback!', 'ok');
           btn.disabled = true;
-          btn.textContent = 'Feedback sent \u2713';
+          btn.textContent = 'Feedback sent';
           return true;
         },
       });
@@ -638,7 +646,9 @@ export function mount(root, [gameId]) {
   offs.push(net.on('state', (m) => { if (m.game.id === gameId) onView(m.game); }));
   offs.push(net.on('missing', (m) => {
     if (m.gameId !== gameId) return;
-    add(clear(root), h('div.card.narrow', h('h2', 'Game not found'), h('p', 'This link doesn’t match any game. It may have been mistyped.'), h('a.btn.primary', { href: '/', 'data-link': '' }, 'Go to the home page')));
+    root.classList.remove('screen-fit');
+    document.body.classList.remove('fit');
+    add(clear(root), h('div.panel.narrow', h('h2', 'Game not found'), h('p', 'This link doesn’t match any game. It may have been mistyped.'), h('a.btn.primary', { href: '/', 'data-link': '' }, 'Go to the home page')));
   }));
   offs.push(net.on('redirect', (m) => { if (m.from === gameId) navigate('/g/' + m.to); }));
   offs.push(net.on('feedback_saved', () => {}));
@@ -649,8 +659,8 @@ export function mount(root, [gameId]) {
     else if (e.key === 'ArrowRight') { step(1); e.preventDefault(); }
     else if (e.key === 'Home') setReview(0);
     else if (e.key === 'End') setReview(null);
-    else if (e.key === 'f' || e.key === 'F') { manualFlip = !manualFlip; renderAll(); }
-    else if (e.key === 'Escape') { playCtl.select(null); placeCtl.type = null; placeCtl.first = null; renderBoard(); shopUi.update(); }
+    else if (e.key === 'f' || e.key === 'F') flip();
+    else if (e.key === 'Escape') { playCtl.select(null); placeCtl.clear(); inspected = null; renderAll(); }
   };
   document.addEventListener('keydown', onKey);
 
@@ -680,15 +690,4 @@ export function mount(root, [gameId]) {
     net.unwatch(gameId);
     document.title = GAME_TITLE;
   };
-}
-
-function capitalize(s) {
-  return s ? s[0].toUpperCase() + s.slice(1) : s;
-}
-
-/** Mini board of ranks 1–3 showing a preset army (White's point of view). */
-export function armyPreview(items) {
-  const pieces = [['w', 'king', RULES.kingSquare.w], ...'abcdefgh'.split('').map((f) => ['w', 'pawn', f + RULES.pawnRank.w])];
-  for (const it of items || []) pieces.push(['w', it.type, it.squares.length === 2 ? it.squares : it.squares[0]]);
-  return renderDiagram({ pieces, focus: null, area: ['a1', 'h3'] });
 }

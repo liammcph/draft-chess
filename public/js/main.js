@@ -6,7 +6,6 @@ import { setRouter, navigate } from './nav.js';
 import { GAME_TITLE } from '/shared/config.js';
 import * as home from './screens/home.js';
 import * as game from './screens/game.js';
-import * as learn from './screens/learn.js';
 import * as tutorial from './screens/tutorial.js';
 import * as pieces from './screens/pieces.js';
 import * as army from './screens/army.js';
@@ -17,12 +16,11 @@ applySettings();
 
 const routes = [
   [/^\/$/, home, 'play'],
-  [/^\/history$/, home, 'play'],
+  [/^\/(history|learn)$/, home, 'play'], // old links: the tutorials now live on the home page
   [/^\/g\/([a-z0-9]{6,20})$/, game, 'play'],
-  [/^\/learn$/, learn, 'learn'],
-  [/^\/learn\/(chess|beginner)$/, tutorial, 'learn'],
+  [/^\/learn\/(chess|beginner)$/, tutorial, null],
   [/^\/pieces$/, pieces, 'pieces'],
-  [/^\/army$/, army, 'army'],
+  [/^\/army$/, army, 'play'],
   [/^\/local$/, local, 'play'],
   [/^\/admin$/, admin, null],
 ];
@@ -35,17 +33,22 @@ function route() {
   const main = document.getElementById('app');
   clear(main);
   main.className = '';
+  document.body.classList.remove('fit');
   document.title = GAME_TITLE;
   const path = location.pathname;
   for (const [re, mod, nav] of routes) {
     const m = re.exec(path);
     if (!m) continue;
     for (const a of document.querySelectorAll('.topnav a')) a.classList.toggle('active', a.dataset.nav === nav);
+    // Screen-high layout (board + dock) for game-like screens; on phones the site header hides.
+    const fit = (typeof mod.layout === 'function' ? mod.layout(m.slice(1)) : mod.layout) === 'fit';
+    main.classList.toggle('screen-fit', fit);
+    document.body.classList.toggle('fit', fit);
     cleanup = mod.mount(main, m.slice(1)) || null;
     window.scrollTo(0, 0);
     return;
   }
-  add(main, h('div.card.narrow', h('h2', 'Page not found'), h('p', h('a', { href: '/', 'data-link': '' }, 'Back to the home page'))));
+  add(main, h('div.panel.narrow', h('h2', 'Page not found'), h('p.muted', 'There’s nothing at this address.'), h('a.btn.primary', { href: '/', 'data-link': '' }, 'Go to the home page')));
 }
 setRouter(route);
 
@@ -98,12 +101,12 @@ net.on('renamed', (m) => {
   toast(`You are now “${m.name}”`, 'ok');
 });
 
-document.getElementById('settings-btn').addEventListener('click', () => {
-  openSettings({
-    currentName: net.me?.name,
-    onRename: (name) => net.send({ t: 'rename', name }),
-  });
+const showSettings = () => openSettings({
+  currentName: net.me?.name,
+  onRename: (name) => net.send({ t: 'rename', name }),
 });
+document.getElementById('settings-btn').addEventListener('click', showSettings);
+document.getElementById('me-name').addEventListener('click', showSettings);
 onSettingsChange((key) => {
   if (key === 'coords' || key === 'showDots') route();
 });

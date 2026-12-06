@@ -20,7 +20,7 @@ export const SAMPLE_ARMIES = [
     id: 'sample-variety', name: 'Variety pack', sample: true,
     items: [
       { type: 'bomber', squares: ['a1'] }, { type: 'hunter', squares: ['b1'] }, { type: 'discus', squares: ['c1'] },
-      { type: 'medusa', squares: ['d1'] }, { type: 'domino', squares: ['e1', 'f1'] }, { type: 'hunter', squares: ['g1'] },
+      { type: 'medusa', squares: ['d1'] }, { type: 'discus', squares: ['f1'] }, { type: 'hunter', squares: ['g1'] },
       { type: 'bomber', squares: ['h1'] }, { type: 'warden', squares: ['d2'] }, { type: 'centurion', squares: ['f2'] },
       { type: 'skirmisher', squares: ['a2'] }, { type: 'skirmisher', squares: ['b2'] }, { type: 'skirmisher', squares: ['g2'] },
       { type: 'skirmisher', squares: ['h2'] },

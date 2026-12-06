@@ -51,104 +51,97 @@ const ART = {
   hunter: `<g transform="rotate(-45 50 50)"><path class="f" d="M30 8c34 12 38 72 0 84l-5-7c27-11 26-60 0-70z"/>
     <path class="d" d="M28 13v74"/><path class="shaft" d="M12 50h62"/><path class="head" d="M70 39l18 11-18 11z"/>
     <path class="shaft" d="M13 43l7 7-7 7"/></g>`,
-  domino: `<rect class="f" x="5" y="27" width="90" height="46" rx="9"/><path class="d" d="M50 31v38"/>
-    <circle class="dd" cx="27" cy="50" r="5.5"/><circle class="dd" cx="64" cy="40" r="5.5"/><circle class="dd" cx="78" cy="60" r="5.5"/>`,
 };
 
 const DISK_HELD = `<g class="disk"><circle cx="71" cy="47" r="16"/><circle class="disk-in" cx="71" cy="47" r="5"/></g>`;
 const DISK_EMPTY = `<circle class="disk-empty" cx="71" cy="47" r="14"/>`;
 
-/** SVG markup for a piece. opts.hasDisk (discus), opts.domino: 'h' | 'v' for on-board 2-square art. */
+/** SVG markup for a piece. opts.hasDisk: false draws a Discus without its disk. */
 export function pieceMarkup(type, color, opts = {}) {
   const cls = `pc-svg ${color === 'w' ? 'w' : 'b'}`;
-  if (type === 'domino' && opts.domino) {
-    if (opts.domino === 'h') {
-      return `<svg class="${cls}" viewBox="0 0 200 100" aria-hidden="true"><rect class="f" x="8" y="12" width="184" height="76" rx="16"/>
-        <path class="d" d="M100 18v64"/><circle class="dd" cx="52" cy="50" r="9"/><circle class="dd" cx="134" cy="32" r="9"/><circle class="dd" cx="166" cy="68" r="9"/></svg>`;
-    }
-    return `<svg class="${cls}" viewBox="0 0 100 200" aria-hidden="true"><rect class="f" x="12" y="8" width="76" height="184" rx="16"/>
-      <path class="d" d="M18 100h64"/><circle class="dd" cx="50" cy="52" r="9"/><circle class="dd" cx="32" cy="134" r="9"/><circle class="dd" cx="68" cy="166" r="9"/></svg>`;
-  }
   let inner = ART[type] || '';
   if (type === 'discus') inner += opts.hasDisk === false ? DISK_EMPTY : DISK_HELD;
   return `<svg class="${cls}" viewBox="0 0 100 100" aria-hidden="true">${inner}</svg>`;
 }
 
 export function pieceIcon(type, color = 'w', extraClass = '') {
-  const el = h('span.piece-icon' + (extraClass ? '.' + extraClass : ''), { title: PIECE_META[type].name });
+  const el = h('span.piece-icon' + (extraClass ? '.' + extraClass : ''), { title: pieceName(type) });
   el.appendChild(svgEl(pieceMarkup(type, color)));
   return el;
 }
 
+/** Display name; tolerates types from older rule versions. */
+export const pieceName = (type) => PIECE_META[type]?.name ?? String(type);
+
 // ----------------------------------------------------------- rules text --
+// short: one line for status bars. summary: the headline rule. rules: details.
 export const PIECE_INFO = {
   king: {
-    summary: 'Moves one square in any direction. It is never captured: trap it (checkmate) to win.',
-    rules: [`Starts on ${RULES.kingSquare.w} (White) or ${RULES.kingSquare.b} (Black), right behind the e-pawn. Free, and you always have exactly one.`, 'There is no castling in this game.'],
+    short: 'Moves 1 square any way. Keep it safe.',
+    summary: 'Moves 1 square in any direction. Checkmate the enemy King to win.',
+    rules: [`Starts on ${RULES.kingSquare.w} (White) or ${RULES.kingSquare.b} (Black). Free.`, 'No castling.'],
   },
-  queen: { summary: 'Moves any number of squares in a straight line or diagonal.', rules: [] },
-  rook: { summary: 'Moves any number of squares horizontally or vertically.', rules: [] },
-  bishop: { summary: 'Moves any number of squares diagonally.', rules: [] },
-  knight: { summary: 'Jumps in an L shape: two squares one way, then one square sideways. It leaps over pieces.', rules: [] },
+  queen: { short: 'Any distance, straight or diagonal.', summary: 'Moves any distance in a straight line or diagonal.', rules: [] },
+  rook: { short: 'Any distance, straight.', summary: 'Moves any distance up, down, left or right.', rules: [] },
+  bishop: { short: 'Any distance, diagonal.', summary: 'Moves any distance diagonally.', rules: [] },
+  knight: { short: 'Jumps in an L.', summary: 'Jumps in an L: 2 squares one way, then 1 sideways. Leaps over pieces.', rules: [] },
   pawn: {
-    summary: 'Moves 1 square forward (2 on its first move). Captures 1 square diagonally forward.',
+    short: 'Forward 1 (2 at first). Captures diagonally.',
+    summary: 'Moves 1 square forward, or 2 on its first move. Captures 1 square diagonally forward.',
     rules: [
-      'Starts on rank 3 (White) or rank 8 (Black). Free: you always get 8 and can\'t buy more.',
-      'En passant works as in normal chess.',
-      'Promotes on the far rank to any piece except a King, Pawn or Domino.',
+      `Starts on rank ${RULES.pawnRank.w} (White) or ${RULES.pawnRank.b} (Black). Free, and you can't buy more.`,
+      'En passant works as in chess.',
+      'Promotes on the last rank to any piece except a King or Pawn.',
     ],
   },
   bomber: {
-    summary: 'Moves like a rook, but only 1 to 3 squares. When it captures, it explodes.',
+    short: `Rook moves, up to ${RULES.bomberRange}. Explodes when it captures.`,
+    summary: `Moves like a Rook, up to ${RULES.bomberRange} squares. Explodes when it captures.`,
     rules: [
-      'The blast removes the Bomber, the piece it captured, and whatever stands on the next square beyond it in the same direction. That includes your own pieces.',
-      'If a Bomber could blow up a king (as the target or as the square behind it), that king is in check.',
-      'You may not make a capture that would blow up your own king.',
+      'The blast removes the Bomber, its target and the next square beyond the target, even if that piece is yours.',
+      'A King that a Bomber could blow up is in check.',
+      'You can\'t make a capture that would blow up your own King.',
     ],
   },
   centurion: {
-    summary: 'Moves like a king. When it starts its move on one of the 4 centre squares (d5, e5, d6, e6), it moves like a queen.',
-    rules: ['It captures the same way it moves.', 'The centre squares are outlined in gold on the board.'],
+    short: 'King moves. Queen moves from a centre square.',
+    summary: 'Moves like a King. If it starts its move on a centre square, it moves like a Queen.',
+    rules: [`The centre squares (${RULES.centerSquares.join(', ')}) are outlined in gold.`],
   },
   discus: {
-    summary: 'Steps like a king but can\'t capture by moving. Instead it throws its disk exactly 2 squares in any direction.',
+    short: 'King steps. Throws its disk 2 squares to capture.',
+    summary: `Steps like a King but can't capture by moving. Instead it throws its disk exactly ${RULES.discusThrowDistance} squares in any direction, capturing an enemy there.`,
     rules: [
-      'The disk flies over the first square and lands on the second. If an enemy piece is there, it is captured.',
-      'Throwing uses your turn. The Discus stays where it is and can\'t throw again until it walks onto the disk to pick it up.',
-      'Any piece may stand on a disk. A piece standing on it blocks the pick-up.',
-      'A Discus holding its disk exactly 2 squares from a king (in a straight line or diagonal) gives check.',
+      'The disk flies over the first square.',
+      'Throwing uses your turn. To throw again, the Discus must walk onto its disk to pick it up.',
+      'Any piece can stand on a disk, which blocks the pick-up.',
+      `A Discus holding its disk checks a King ${RULES.discusThrowDistance} squares away in a straight line or diagonal.`,
     ],
   },
   medusa: {
-    summary: 'Moves like a queen but can never capture. Every enemy piece next to it is frozen.',
+    short: 'Rook moves. Never captures. Freezes adjacent enemies.',
+    summary: 'Moves like a Rook but never captures. Every enemy piece next to it is frozen.',
     rules: [
-      'Frozen pieces can\'t move, capture or throw, and they don\'t give check.',
+      'Frozen pieces can\'t move, capture or give check.',
       'Kings are never frozen.',
-      'A piece stays frozen while it is next to the Medusa. Move the Medusa away (or capture it) to unfreeze.',
-      'Two enemy Medusas next to each other freeze each other.',
+      'Pieces unfreeze when the Medusa moves away or is captured.',
+      'Two enemy Medusas side by side freeze each other.',
     ],
   },
   skirmisher: {
-    summary: 'Moves 1 square forward or 1 square backward. Captures 1 square diagonally forward.',
-    rules: ['It can\'t capture backwards.', 'It never promotes and has no double step.'],
+    short: '1 forward or back. Captures diagonally forward.',
+    summary: 'Moves 1 square forward or back. Captures 1 square diagonally forward.',
+    rules: ['Can\'t capture backward.', 'Never promotes. No double step.'],
   },
   warden: {
-    summary: 'Moves like a king, or 2 squares in a straight line (up, down, left or right).',
-    rules: ['The 2-square move can\'t jump: the square in between must be empty.', 'There is no 2-square diagonal move.'],
+    short: 'King moves, or 2 straight (no jumping).',
+    summary: 'Moves like a King, or 2 squares up, down, left or right.',
+    rules: ['The 2-square move can\'t jump: the square in between must be empty.'],
   },
   hunter: {
-    summary: `Moves diagonally like a bishop, but only up to ${RULES.hunterBaseRange} squares. Each capture adds +${RULES.hunterRangePerCapture} to its range.`,
-    rules: ['Its current range is shown on the piece.'],
-  },
-  domino: {
-    summary: 'A long piece that covers 2 squares. It moves by tipping over: one half swings around the other half.',
-    rules: [
-      'Half turn: it rolls one square along its length (c4–d4 becomes d4–e4).',
-      'Quarter turn: it turns 90° to stand up or lie down (c4–d4 becomes d4–d5).',
-      'Every square the swinging half passes over must be empty. A half turn may swing over either side.',
-      'It captures by landing its swinging half on an enemy piece.',
-      'Capturing either half removes the whole Domino. Placed horizontally or vertically in the draft.',
-    ],
+    short: `Diagonal, range ${RULES.hunterBaseRange}. +${RULES.hunterRangePerCapture} range per capture.`,
+    summary: `Moves diagonally up to ${RULES.hunterBaseRange} squares. Each capture adds ${RULES.hunterRangePerCapture} to its range.`,
+    rules: ['The badge on the piece shows its current range.'],
   },
 };
 
@@ -161,25 +154,21 @@ export const DIAGRAMS = {
   bishop: [D([['w', 'bishop', 'd5'], ['b', 'pawn', 'f7']], 'd5')],
   knight: [D([['w', 'knight', 'd5'], ['w', 'pawn', 'd6'], ['b', 'pawn', 'e7']], 'd5')],
   pawn: [D([['w', 'pawn', 'd3'], ['b', 'knight', 'e4']], 'd3', { caption: 'First move: 1 or 2 squares. Captures diagonally.' })],
-  bomber: [D([['w', 'bomber', 'd5'], ['b', 'pawn', 'd7'], ['b', 'knight', 'd8']], 'd5', { caption: 'Capturing the pawn also blows up the knight behind it, and the Bomber.' })],
+  bomber: [D([['w', 'bomber', 'd5'], ['b', 'pawn', 'd7'], ['b', 'knight', 'd8']], 'd5', { caption: 'Taking the pawn also destroys the Knight behind it, and the Bomber.' })],
   centurion: [
-    D([['w', 'centurion', 'b3']], 'b3', { caption: 'Off-centre: king moves.', center: true }),
-    D([['w', 'centurion', 'd5'], ['b', 'rook', 'g8']], 'd5', { caption: 'On a centre square: queen moves.', center: true }),
+    D([['w', 'centurion', 'b3']], 'b3', { caption: 'Off-centre: King moves.', center: true }),
+    D([['w', 'centurion', 'd5'], ['b', 'rook', 'g8']], 'd5', { caption: 'On a centre square: Queen moves.', center: true }),
   ],
   discus: [
-    D([['w', 'discus', 'd5'], ['w', 'pawn', 'd6'], ['b', 'knight', 'd7'], ['b', 'pawn', 'c4']], 'd5', { caption: 'Steps 1 (no capture) or throws exactly 2, over anything.' }),
+    D([['w', 'discus', 'd5'], ['w', 'pawn', 'd6'], ['b', 'knight', 'd7'], ['b', 'pawn', 'c4']], 'd5', { caption: 'Steps 1 without capturing, or throws exactly 2, over anything.' }),
     D([['w', 'discus', 'd5', { hasDisk: false }]], 'd5', { disks: ['f7'], caption: 'After a throw: walk onto the disk to pick it up.' }),
   ],
-  medusa: [D([['w', 'medusa', 'd5'], ['b', 'rook', 'e6'], ['b', 'pawn', 'c4'], ['b', 'king', 'c6'], ['b', 'bishop', 'f3']], 'd5', { caption: 'Adjacent enemies are frozen (kings excepted). Never captures.' })],
-  skirmisher: [D([['w', 'skirmisher', 'd5'], ['b', 'pawn', 'c6'], ['b', 'pawn', 'e4']], 'd5', { caption: 'Forward or back 1. Captures diagonally forward only.' })],
-  warden: [D([['w', 'warden', 'd5'], ['w', 'pawn', 'd6']], 'd5', { caption: 'King moves + 2 straight. The pawn blocks the 2-step upward.' })],
+  medusa: [D([['w', 'medusa', 'd5'], ['b', 'rook', 'e6'], ['b', 'pawn', 'c4'], ['b', 'king', 'c6'], ['b', 'bishop', 'f3']], 'd5', { caption: 'Adjacent enemies are frozen (not the King). Never captures.' })],
+  skirmisher: [D([['w', 'skirmisher', 'd5'], ['b', 'pawn', 'c6'], ['b', 'pawn', 'e4']], 'd5', { caption: '1 forward or back. Captures diagonally forward only.' })],
+  warden: [D([['w', 'warden', 'd5'], ['w', 'pawn', 'd6']], 'd5', { caption: 'King moves plus 2 straight. The pawn blocks the 2-step up.' })],
   hunter: [
-    D([['w', 'hunter', 'd5']], 'd5', { caption: 'Range 2 to start.' }),
-    D([['w', 'hunter', 'd5', { kills: 2 }]], 'd5', { caption: 'After 2 captures: range 4.' }),
-  ],
-  domino: [
-    D([['w', 'domino', ['c5', 'd5']], ['b', 'pawn', 'e5']], 'c5', { caption: 'All six ways it can tip. Landing on e5 captures.' }),
-    D([['w', 'domino', ['c5', 'd5']], ['w', 'pawn', 'd6']], 'c5', { swing: ['c4', 'd4', 'e4'], caption: 'Rolling to e5: the top path is blocked, so it swings underneath.' }),
+    D([['w', 'hunter', 'd5']], 'd5', { caption: `Range ${RULES.hunterBaseRange} to start.` }),
+    D([['w', 'hunter', 'd5', { kills: 2 }]], 'd5', { caption: `After 2 captures: range ${RULES.hunterBaseRange + 2 * RULES.hunterRangePerCapture}.` }),
   ],
 };
 
@@ -196,14 +185,13 @@ export function renderDiagram(spec) {
       if (m.blast && m.blast[1] != null) marks[m.blast[1]] = 'blast';
     }
   }
-  for (const sq of spec.swing || []) marks[sqIndex(sq)] = 'swing';
   const frozen = frozenSet(s);
   const center = new Set(spec.center ? RULES.centerSquares.map(sqIndex) : []);
   const box = h('div.diagram', { style: { aspectRatio: `${cols} / ${rows}` } });
   const pos = (i) => ({ x: fileOf(i) - f0, y: rows - 1 - (rankOf(i) - r0) });
-  const place = (el, i, w = 1, hgt = 1) => {
+  const place = (el, i) => {
     const p = pos(i);
-    Object.assign(el.style, { left: (p.x / cols) * 100 + '%', top: (p.y / rows) * 100 + '%', width: (w / cols) * 100 + '%', height: (hgt / rows) * 100 + '%' });
+    Object.assign(el.style, { left: (p.x / cols) * 100 + '%', top: (p.y / rows) * 100 + '%', width: 100 / cols + '%', height: 100 / rows + '%' });
     return el;
   };
   for (let r = r0; r < r0 + rows; r++) {
@@ -219,17 +207,9 @@ export function renderDiagram(spec) {
   }
   for (const d of s.disks) box.appendChild(place(h('div.disk-token.w'), d.sq));
   for (const p of Object.values(s.pieces)) {
-    let el;
-    if (p.type === 'domino') {
-      const horiz = rankOf(p.sq) === rankOf(p.sq2);
-      const a = horiz ? (fileOf(p.sq) < fileOf(p.sq2) ? p.sq : p.sq2) : (rankOf(p.sq) > rankOf(p.sq2) ? p.sq : p.sq2);
-      el = place(h('div.pc'), a, horiz ? 2 : 1, horiz ? 1 : 2);
-      el.appendChild(svgEl(pieceMarkup('domino', p.color, { domino: horiz ? 'h' : 'v' })));
-    } else {
-      el = place(h('div.pc' + (p.id === pid ? '.focus' : '')), p.sq);
-      el.appendChild(svgEl(pieceMarkup(p.type, p.color, { hasDisk: p.hasDisk })));
-      if (p.type === 'hunter') el.appendChild(h('span.badge', String(hunterRange(p))));
-    }
+    const el = place(h('div.pc' + (p.id === pid ? '.focus' : '')), p.sq);
+    el.appendChild(svgEl(pieceMarkup(p.type, p.color, { hasDisk: p.hasDisk })));
+    if (p.type === 'hunter') el.appendChild(h('span.badge', String(hunterRange(p))));
     if (frozen.has(p.id)) el.classList.add('frozen');
     box.appendChild(el);
   }
@@ -239,27 +219,29 @@ export function renderDiagram(spec) {
 export function diagramLegend(type) {
   const items = [['move', 'move'], ['cap', 'capture']];
   if (type === 'bomber') items.push(['blast', 'also destroyed']);
-  if (type === 'discus') items.push(['throw', 'throw (empty)'], ['throwcap', 'throw capture']);
-  if (type === 'domino') items.push(['swing', 'swing path']);
+  if (type === 'discus') items.push(['throw', 'throw'], ['throwcap', 'throw capture']);
   if (type === 'medusa') items.push(['frozen-key', 'frozen']);
   return h('div.legend', items.map(([k, label]) => h('span.legend-item', h('span.legend-swatch.' + k), label)));
 }
 
-/** Full info card for a piece type (optionally a live piece for dynamic status). */
-export function pieceCard(type, live = null, { compact = false } = {}) {
+export function costLabel(type) {
+  if (BUYABLE_TYPES.includes(type)) return h('span.cost', h('span.coin', String(pieceCost(type))), 'points');
+  return h('span.cost', type === 'king' || type === 'pawn' ? 'Free' : '');
+}
+
+/** Full info card for a piece type (optionally a live piece for dynamic status). In a modal the title is the name. */
+export function pieceCard(type, live = null, { titled = true } = {}) {
   const info = PIECE_INFO[type];
-  const meta = PIECE_META[type];
-  const cost = pieceCost(type);
+  if (!info) return h('div.piece-card', h('p.muted', `${pieceName(type)} is no longer in the game.`));
   const status = [];
   if (live) {
     if (type === 'hunter') status.push(`Current range: ${hunterRange(live)} (${live.kills || 0} capture${live.kills === 1 ? '' : 's'})`);
-    if (type === 'discus') status.push(live.hasDisk ? 'Holding its disk: can throw.' : 'Disk is on the board: walk onto it to pick it up.');
+    if (type === 'discus') status.push(live.hasDisk ? 'Holding its disk: it can throw.' : 'Its disk is on the board: walk onto it to pick it up.');
     if (live.frozen) status.push('Frozen by an adjacent Medusa: it can\'t move or attack right now.');
   }
   const color = live?.color ?? 'w';
-  return h('div.piece-card' + (compact ? '.compact' : ''),
-    h('div.piece-card-head', pieceIcon(type, color, 'lg'),
-      h('div', h('h3', meta.name), h('div.muted', BUYABLE_TYPES.includes(type) ? `${cost} points` : type === 'king' || type === 'pawn' ? 'Free' : ''))),
+  return h('div.piece-card',
+    h('div.piece-card-head', h('span.medal', pieceIcon(type, color)), h('div', titled ? h('h3', pieceName(type)) : null, costLabel(type))),
     status.length ? h('div.piece-status', status.map((t) => h('div', t))) : null,
     h('p.summary', info.summary),
     info.rules.length ? h('ul.rules', info.rules.map((r) => h('li', r))) : null,
@@ -269,5 +251,5 @@ export function pieceCard(type, live = null, { compact = false } = {}) {
 }
 
 export function showPieceInfo(type, live = null) {
-  modal({ title: PIECE_META[type].name, body: pieceCard(type, live), className: 'piece-modal' });
+  modal({ title: pieceName(type), body: pieceCard(type, live, { titled: false }), className: 'piece-modal' });
 }

@@ -4,6 +4,7 @@ import { pieceIcon } from '../pieces.js';
 
 export function mount(root) {
   document.title = 'Owner dashboard';
+  root.classList.add('admin');
   add(root, h('section.hero', h('h1', 'Owner dashboard'), h('p.tagline', 'Balance stats and raw data exports. Only visible with the admin token.')));
   const box = h('div');
   add(root, box);

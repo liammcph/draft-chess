@@ -37,10 +37,9 @@ const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [
 
 const CENTER = new Set(RULES.centerSquares.map(sqIndex));
 export const isCenter = (i) => CENTER.has(i);
-export const squaresOf = (p) => (p.type === 'domino' ? [p.sq, p.sq2] : [p.sq]);
+export const squaresOf = (p) => [p.sq];
 export const hunterRange = (p) => RULES.hunterBaseRange + (p.kills || 0) * RULES.hunterRangePerCapture;
 const pawnStartRank = (color) => RULES.pawnRank[color] - 1;
-const orthAdjacent = (a, b) => Math.abs(fileOf(a) - fileOf(b)) + Math.abs(rankOf(a) - rankOf(b)) === 1;
 const fail = (error) => ({ ok: false, error });
 
 // ---------------------------------------------------------------- state ----
@@ -49,7 +48,7 @@ export function emptyState() {
   return {
     phase: 'play', // draft | setup | play | over
     board: new Array(N).fill(null), // square -> piece id
-    pieces: {}, // id -> { id, type, color, sq, sq2?, moved, kills?, hasDisk? }
+    pieces: {}, // id -> { id, type, color, sq, moved, kills?, hasDisk? }
     nextId: 1,
     disks: [], // thrown discus disks: { owner, color, sq }
     turn: 'w',
@@ -76,7 +75,6 @@ function initFields(p) {
 export function addPiece(s, type, color, squares, extra) {
   const id = s.nextId++;
   const p = { id, type, color, sq: squares[0], moved: false };
-  if (type === 'domino') p.sq2 = squares[1];
   if (extra) Object.assign(p, extra);
   initFields(p);
   s.pieces[id] = p;
@@ -158,7 +156,7 @@ export function frozenSet(s) {
 // ------------------------------------------------------- move generation ---
 // A move: { pid, from, to, caps:[enemy ids removed], ...flags }
 //   flags: promo, ep, dbl (pawn double step), throw (discus), pickup (discus),
-//          self + blast + friendly (bomber explosion), pivot (domino)
+//          self + blast + friendly (bomber explosion)
 
 function mk(p, from, to, extra) {
   const m = { pid: p.id, from, to, caps: [] };
@@ -328,45 +326,6 @@ function genWarden(s, p, out, capOnly) {
   }
 }
 
-// 8. Domino: occupies two squares. One half swings around the other half,
-//    either a quarter turn (changing direction) or a half turn (rolling one
-//    square along its length). Every square the swinging half passes over
-//    must be empty; a half turn may swing over either side. The landing
-//    square may hold an enemy, which is captured.
-function genDomino(s, p, out, capOnly) {
-  for (const [mvSq, pvSq] of [[p.sq, p.sq2], [p.sq2, p.sq]]) {
-    const mf = fileOf(mvSq), mr = rankOf(mvSq), pf = fileOf(pvSq), pr = rankOf(pvSq);
-    const df = mf - pf, dr = mr - pr;
-    const perps = df !== 0 ? [[0, 1], [0, -1]] : [[1, 0], [-1, 0]];
-    const land = (t, pivot) => {
-      const id = s.board[t];
-      if (id != null) {
-        if (s.pieces[id].color !== p.color) out.push(mk(p, mvSq, t, { caps: [id], pivot }));
-      } else if (!capOnly) out.push(mk(p, mvSq, t, { pivot }));
-    };
-    if (RULES.dominoQuarterTurns) {
-      for (const [qf, qr] of perps) {
-        const t = at(pf + qf, pr + qr);
-        if (t < 0) continue;
-        const corner = at(mf + qf, mr + qr);
-        if (corner < 0 || s.board[corner] != null) continue;
-        land(t, { around: pvSq, turn: 90, sweep: [corner] });
-      }
-    }
-    const t = at(pf - df, pr - dr);
-    if (t >= 0) {
-      for (const [qf, qr] of perps) {
-        const a = at(mf + qf, mr + qr), b = at(pf + qf, pr + qr), c = at(pf - df + qf, pr - dr + qr);
-        if (a < 0 || b < 0 || c < 0) continue;
-        if (s.board[a] == null && s.board[b] == null && s.board[c] == null) {
-          land(t, { around: pvSq, turn: 180, sweep: [a, b, c] });
-          break;
-        }
-      }
-    }
-  }
-}
-
 /** Pseudo-legal moves of one piece (ignores check and freezing). */
 export function genMoves(s, p, out = [], capOnly = false) {
   switch (p.type) {
@@ -383,13 +342,12 @@ export function genMoves(s, p, out = [], capOnly = false) {
       else genSteps(s, p, ALL8, true, out, capOnly);
       break;
     case 'discus': genDiscus(s, p, out, capOnly); break;
-    // 4. Medusa: queen moves, never captures (its power is freezing).
-    case 'medusa': if (!capOnly) genSlide(s, p, ALL8, 99, false, out, false); break;
+    // 4. Medusa: rook moves, never captures (its power is freezing).
+    case 'medusa': if (!capOnly) genSlide(s, p, ORTH, 99, false, out, false); break;
     case 'skirmisher': genSkirmisher(s, p, out, capOnly); break;
     case 'warden': genWarden(s, p, out, capOnly); break;
     // 7. Hunter: bishop moves with range 2, +1 for every capture it makes.
     case 'hunter': genSlide(s, p, DIAG, hunterRange(p), true, out, capOnly); break;
-    case 'domino': genDomino(s, p, out, capOnly); break;
     default: break;
   }
   return out;
@@ -414,18 +372,9 @@ export function applyMoveRaw(s, m) {
     p.moved = true;
     s.disks.push({ owner: p.id, color: p.color, sq: m.to });
   } else {
-    if (p.type === 'domino') {
-      s.board[p.sq] = null;
-      s.board[p.sq2] = null;
-      p.sq = m.pivot.around;
-      p.sq2 = m.to;
-      s.board[p.sq] = p.id;
-      s.board[p.sq2] = p.id;
-    } else {
-      s.board[p.sq] = null;
-      p.sq = m.to;
-      s.board[m.to] = p.id;
-    }
+    s.board[p.sq] = null;
+    p.sq = m.to;
+    s.board[m.to] = p.id;
     p.moved = true;
     if (m.pickup) {
       const k = s.disks.findIndex((d) => d.owner === p.id && d.sq === m.to);
@@ -491,14 +440,10 @@ function positionKey(s) {
     const id = s.board[i];
     if (id == null) { k += '.'; continue; }
     const p = s.pieces[id];
-    const L = PIECE_META[p.type].letter;
+    const L = PIECE_META[p.type]?.letter ?? '?'; // '?' = a piece type from older rules
     k += p.color === 'w' ? L : L.toLowerCase();
     if (p.type === 'hunter') k += p.kills;
     else if (p.type === 'discus') k += p.hasDisk ? '1' : '0';
-    else if (p.type === 'domino') {
-      const o = p.sq === i ? p.sq2 : p.sq; // which way the other half lies
-      k += o === i + 1 ? 'r' : o === i - 1 ? 'l' : o > i ? 'u' : 'd';
-    }
   }
   if (s.disks.length) {
     k += '|' + s.disks.map((d) => `${d.sq}:${s.pieces[d.owner] ? s.pieces[d.owner].sq : '?'}`).sort().join(',');
@@ -530,7 +475,6 @@ function evaluateEnd(s, key) {
 function moveKind(p, m) {
   if (m.throw) return 'throw';
   if (m.self) return 'explode';
-  if (p.type === 'domino') return 'pivot';
   if (m.ep) return 'en_passant';
   if (m.caps.length) return 'capture';
   return 'move';
@@ -554,7 +498,6 @@ function notation(s0, m, s) {
 
 /**
  * Validate and play a move. input: { from: 'e3', to: 'e5', promo?: 'queen' }.
- * For the Domino, `from` may be either of its squares; `to` is the landing square.
  * Returns { ok, state, record } or { ok:false, error }.
  */
 export function playMove(s0, input) {
@@ -589,8 +532,8 @@ export function playMove(s0, input) {
   const kind = moveKind(p0, m);
   s.last = {
     kind, color: p0.color, type: p0.type,
-    from: p0.type === 'domino' ? [p0.sq, p0.sq2] : [m.from],
-    to: p0.type === 'domino' ? [m.pivot.around, m.to] : [m.to],
+    from: [m.from],
+    to: [m.to],
     blast: m.blast ? m.blast.slice() : null,
   };
   const desc = (id) => {
@@ -610,12 +553,6 @@ export function playMove(s0, input) {
     friendlyFire: (m.friendly || []).map(desc),
     blast: m.blast ? m.blast.map(sqName) : null,
     pickup: !!m.pickup,
-    pivot: m.pivot
-      ? {
-        around: sqName(m.pivot.around), turn: m.pivot.turn, sweep: m.pivot.sweep.map(sqName),
-        fromSquares: [sqName(p0.sq), sqName(p0.sq2)], toSquares: [sqName(m.pivot.around), sqName(m.to)],
-      }
-      : null,
     hunterRange: moved && moved.type === 'hunter' ? hunterRange(moved) : null,
     check: !!s.check,
     notation: notation(s0, m, s),
@@ -665,16 +602,7 @@ export const inZone = (color, i) => ZONE_SETS[color].has(i);
 
 /** Square sets (arrays of indices) where `type` could be placed right now. */
 export function placementOptions(s, color, type) {
-  const free = ZONES[color].filter((i) => s.board[i] == null);
-  if (type !== 'domino') return free.map((i) => [i]);
-  const set = new Set(free);
-  const out = [];
-  for (const i of free) {
-    const right = at(fileOf(i) + 1, rankOf(i)), up = at(fileOf(i), rankOf(i) + 1);
-    if (right >= 0 && set.has(right)) out.push([i, right]);
-    if (up >= 0 && set.has(up)) out.push([i, up]);
-  }
-  return out;
+  return ZONES[color].filter((i) => s.board[i] == null).map((i) => [i]);
 }
 
 export const budgetLeft = (s, color) => s.draft.budget - s.draft.spent[color];
@@ -686,10 +614,9 @@ export function affordableTypes(s, color) {
 export const canPlaceAny = (s, color) => affordableTypes(s, color).length > 0;
 
 function validPlacement(s, color, type, squares) {
-  const need = type === 'domino' ? 2 : 1;
-  if (squares.length !== need) return false;
-  for (const q of squares) if (q < 0 || !inZone(color, q) || s.board[q] != null) return false;
-  return need === 1 || orthAdjacent(squares[0], squares[1]);
+  if (squares.length !== 1) return false;
+  const q = squares[0];
+  return q >= 0 && inZone(color, q) && s.board[q] == null;
 }
 
 function advanceDraft(s) {
@@ -712,7 +639,7 @@ function advanceDraft(s) {
   return events;
 }
 
-/** Draft: place one purchased piece. squareNames: ['c1'] or ['c1','d1'] for the Domino. */
+/** Draft: place one purchased piece. squareNames: ['c1'] (one square). */
 export function draftPlace(s0, color, type, squareNames) {
   if (!s0 || s0.phase !== 'draft') return fail('not_drafting');
   const d = s0.draft;
@@ -770,14 +697,12 @@ export function validateArmy(s, color, items) {
   let cost = 0;
   for (const it of items) {
     if (!it || typeof it !== 'object' || !BUYABLE_TYPES.includes(it.type) || !Array.isArray(it.squares)) return fail('bad_army');
-    const need = it.type === 'domino' ? 2 : 1;
-    if (it.squares.length !== need) return fail('bad_army');
+    if (it.squares.length !== 1) return fail('bad_army');
     const sqs = it.squares.map((n) => mirrorSquare(n, color));
     for (const q of sqs) {
       if (q < 0 || !inZone(color, q) || s.board[q] != null || used.has(q)) return fail('bad_square');
       used.add(q);
     }
-    if (need === 2 && !orthAdjacent(sqs[0], sqs[1])) return fail('bad_square');
     cost += pieceCost(it.type);
     placements.push({ type: it.type, squares: sqs });
   }
@@ -834,7 +759,7 @@ export function stateFromLayout(layout) {
   return startPlay(s);
 }
 
-/** Build an arbitrary position (tutorials, diagrams). list: [color, type, 'e4' | ['c4','d4'], extra?] */
+/** Build an arbitrary position (tutorials, diagrams). list: [color, type, 'e4', extra?] */
 export function positionFromPieces(list, opts = {}) {
   const s = emptyState();
   for (const [color, type, sq, extra] of list) {

@@ -28,7 +28,7 @@ test('initial layout: pawns on ranks 3 and 8, kings on e2/e9, draft phase', () =
   assert.equal(placementOptions(s, 'w', 'queen').length, 15); // 16 back squares minus the king
 });
 
-test('draft: alternating turns, budget, zones, domino placement, done, play start', () => {
+test('draft: alternating turns, budget, zones, one square per piece, done, play start', () => {
   let s = newGameState('draft', 'w');
   assert.equal(draftPlace(s, 'b', 'queen', ['d10']).error, 'not_your_turn');
   assert.equal(draftPlace(s, 'w', 'queen', ['d3']).error, 'bad_square'); // pawn rank
@@ -40,8 +40,9 @@ test('draft: alternating turns, budget, zones, domino placement, done, play star
   s = r.state;
   assert.equal(budgetLeft(s, 'w'), 77);
   assert.equal(s.draft.turn, 'b');
-  assert.equal(draftPlace(s, 'b', 'domino', ['a10', 'c10']).error, 'bad_square'); // not adjacent
-  r = draftPlace(s, 'b', 'domino', ['a10', 'a9']); // vertical domino
+  assert.equal(draftPlace(s, 'b', 'rook', ['a10', 'a9']).error, 'bad_square'); // one square per piece
+  assert.equal(draftPlace(s, 'b', 'domino', ['a10']).error, 'bad_piece'); // removed in rules 0.2.0
+  r = draftPlace(s, 'b', 'rook', ['a10']);
   assert.ok(r.ok, r.error);
   s = r.state;
   r = draftDone(s, 'w');
@@ -77,7 +78,7 @@ test('draft: auto-done when nothing affordable', () => {
   assert.equal(r.state.draft.turn, 'b');
 });
 
-test('pawns: double step from rank 3, en passant, promotion to anything but domino', () => {
+test('pawns: double step from rank 3, en passant, promotion to any buyable piece', () => {
   let s = positionFromPieces(K([['w', 'pawn', 'e3'], ['b', 'pawn', 'd5']]));
   assert.deepEqual(dests(s, 'e3'), ['e4', 'e5']);
   s = playMove(s, { from: 'e3', to: 'e5' }).state;
@@ -89,7 +90,7 @@ test('pawns: double step from rank 3, en passant, promotion to anything but domi
 
   let p = positionFromPieces(K([['w', 'pawn', 'a9']]));
   assert.equal(playMove(p, { from: 'a9', to: 'a10' }).error, 'promotion_required');
-  assert.equal(playMove(p, { from: 'a9', to: 'a10', promo: 'domino' }).error, 'bad_promotion');
+  assert.equal(playMove(p, { from: 'a9', to: 'a10', promo: 'king' }).error, 'bad_promotion');
   const promos = legalMoves(p).filter((m) => m.promo).map((m) => m.promo);
   assert.deepEqual(promos.sort(), [...PROMOTION_TYPES].sort());
   p = playMove(p, { from: 'a9', to: 'a10', promo: 'medusa' }).state;
@@ -178,13 +179,14 @@ test('discus: pieces may stand on a disk, which blocks pickup; disk gives check'
   assert.equal(c.check, 'b');
 });
 
-test('medusa: freezes adjacent enemies (not kings); frozen pieces cannot move or give check', () => {
-  let s = positionFromPieces([['w', 'king', 'e1'], ['b', 'king', 'h10'], ['b', 'rook', 'e8'], ['w', 'medusa', 'b5']]);
+test('medusa: rook moves, freezes adjacent enemies (not kings); frozen pieces cannot move or give check', () => {
+  let s = positionFromPieces([['w', 'king', 'e1'], ['b', 'king', 'h10'], ['b', 'rook', 'e8'], ['w', 'medusa', 'b7']]);
   assert.equal(s.check, 'w');
-  // Medusa to d7/f7/d8... freezes the rook and so answers the check
-  const legal = dests(s, 'b5');
+  // Medusa slides along rank 7 to d7 (next to the rook), which freezes it and so answers the check
+  const legal = dests(s, 'b7');
   assert.ok(legal.includes('d7'));
-  s = playMove(s, { from: 'b5', to: 'd7' }).state;
+  assert.ok(!legal.includes('c6') && !legal.includes('d5'), 'no diagonal moves');
+  s = playMove(s, { from: 'b7', to: 'd7' }).state;
   assert.equal(s.check, null);
   assert.ok(frozenSet(s).has(s.board[sqIndex('e8')]));
   assert.deepEqual(dests(s, 'e8'), []);
@@ -192,6 +194,7 @@ test('medusa: freezes adjacent enemies (not kings); frozen pieces cannot move or
   const m = positionFromPieces(K([['w', 'medusa', 'd4'], ['b', 'pawn', 'd6']]));
   assert.ok(!dests(m, 'd4').includes('d6'));
   assert.ok(dests(m, 'd4').includes('d5'));
+  assert.deepEqual(dests(m, 'd4').filter((q) => q[0] !== 'd' && q.slice(1) !== '4'), [], 'only straight lines');
   // kings are immune
   const k = positionFromPieces([['w', 'king', 'e1'], ['b', 'king', 'e3'], ['w', 'medusa', 'e4'], ['w', 'rook', 'a10']], { turn: 'b' });
   assert.ok(legalMoves(k).length > 0);
@@ -224,31 +227,6 @@ test('hunter: diagonal range 2, grows by one per capture', () => {
   assert.ok(!dests(s, 'e5').includes('a9'));
 });
 
-test('domino: quarter and half turns, sweep blocking, capture either half', () => {
-  let s = positionFromPieces(K([['w', 'domino', ['c4', 'd4']]]));
-  assert.deepEqual(dests(s, 'c4'), ['b4', 'c3', 'c5', 'd3', 'd5', 'e4']);
-  // block row 5 and row 3 partially: c4->e4 needs c5,d5,e5 or c3,d3,e3 empty
-  s = positionFromPieces(K([['w', 'domino', ['c4', 'd4']], ['b', 'pawn', 'e5'], ['w', 'pawn', 'd3']]));
-  const d = dests(s, 'c4');
-  assert.ok(!d.includes('e4'));
-  assert.ok(!d.includes('d3')); // own piece there
-  assert.ok(!d.includes('c3')); // landing ok but its corner d3 is blocked
-  // half turn result squares + capture
-  s = positionFromPieces(K([['w', 'domino', ['c4', 'd4']], ['b', 'knight', 'e4']]));
-  const r = playMove(s, { from: 'c4', to: 'e4' });
-  assert.ok(r.ok);
-  assert.equal(r.record.kind, 'pivot');
-  assert.deepEqual(r.record.pivot.toSquares, ['d4', 'e4']);
-  assert.equal(typeAt(r.state, 'c4'), null);
-  assert.equal(typeAt(r.state, 'd4'), 'domino');
-  assert.equal(typeAt(r.state, 'e4'), 'domino');
-  // capturing one half removes both
-  s = positionFromPieces(K([['w', 'domino', ['c4', 'd4']], ['b', 'rook', 'c8']]), { turn: 'b' });
-  const r2 = playMove(s, { from: 'c8', to: 'c4' });
-  assert.equal(typeAt(r2.state, 'd4'), null);
-  assert.equal(typeAt(r2.state, 'c4'), 'rook');
-});
-
 test('checkmate, stalemate, insufficient material', () => {
   // back-rank style mate on the 10-rank board
   let s = positionFromPieces([['w', 'king', 'h1'], ['b', 'king', 'h10'], ['b', 'pawn', 'g9'], ['b', 'pawn', 'h9'], ['w', 'rook', 'a2']]);
@@ -268,7 +246,7 @@ test('checkmate, stalemate, insufficient material', () => {
 
 test('preset armies validate budget/zone and mirror for black', () => {
   const s = newGameState('preset');
-  const items = [{ type: 'queen', squares: ['d1'] }, { type: 'medusa', squares: ['c1'] }, { type: 'domino', squares: ['a1', 'b1'] }, { type: 'rook', squares: ['h1'] }];
+  const items = [{ type: 'queen', squares: ['d1'] }, { type: 'medusa', squares: ['c1'] }, { type: 'knight', squares: ['a1'] }, { type: 'rook', squares: ['h1'] }];
   const w = validateArmy(s, 'w', items);
   assert.ok(w.ok);
   const b = validateArmy(s, 'b', items);
@@ -276,11 +254,12 @@ test('preset armies validate budget/zone and mirror for black', () => {
   assert.equal(sqName(b.placements[0].squares[0]), 'd10');
   assert.equal(validateArmy(s, 'w', [...items, { type: 'queen', squares: ['d2'] }, { type: 'queen', squares: ['c2'] }]).error, 'over_budget');
   assert.equal(validateArmy(s, 'w', [{ type: 'queen', squares: ['e2'] }]).error, 'bad_square'); // king square
+  assert.equal(validateArmy(s, 'w', [{ type: 'domino', squares: ['a1', 'b1'] }]).error, 'bad_army'); // removed piece
   assert.ok(validateArmy(s, 'w', [{ type: 'queen', squares: ['e1'] }]).ok, 'e1 is free to use now');
   const g = applyArmies(s, { w: w.placements, b: b.placements });
   assert.equal(g.phase, 'play');
   assert.equal(typeAt(g, 'd10'), 'queen');
-  assert.equal(g.draft.spent.w, 23 + 22 + 9 + 16);
+  assert.equal(g.draft.spent.w, 23 + 23 + 7 + 16);
 });
 
 test('replay from the stored start layout reproduces the game', () => {
@@ -311,14 +290,14 @@ test('threefold repetition draws automatically', () => {
 
 test('legal move generation is fast enough for a full army position', () => {
   let s = newGameState('draft', 'w');
-  const w = ['queen', 'medusa', 'domino', 'bomber', 'discus', 'hunter', 'warden'];
+  const w = ['queen', 'medusa', 'rook', 'bomber', 'discus', 'hunter', 'warden'];
   let r;
   s = draftPlace(s, 'w', 'queen', ['d1']).state;
   s = draftPlace(s, 'b', 'queen', ['d10']).state;
   s = draftPlace(s, 'w', 'medusa', ['c1']).state;
   s = draftPlace(s, 'b', 'medusa', ['c10']).state;
-  s = draftPlace(s, 'w', 'domino', ['a1', 'b1']).state;
-  s = draftPlace(s, 'b', 'domino', ['a10', 'b10']).state;
+  s = draftPlace(s, 'w', 'rook', ['a1']).state;
+  s = draftPlace(s, 'b', 'rook', ['a10']).state;
   s = draftPlace(s, 'w', 'bomber', ['f1']).state;
   s = draftPlace(s, 'b', 'discus', ['f10']).state;
   s = draftPlace(s, 'w', 'discus', ['g1']).state;
@@ -339,18 +318,6 @@ test('promotion with a capture into a Hunter starts at range 2 (the kill was the
   const r = playMove(s, { from: 'c9', to: 'd10', promo: 'hunter' });
   assert.ok(r.ok, r.error);
   assert.equal(r.record.hunterRange, 2);
-});
-
-test('repetition key distinguishes Domino orientation in a 2x2 block (no false threefold)', () => {
-  let s = positionFromPieces([['w', 'king', 'a1'], ['b', 'king', 'h10'], ['w', 'domino', ['c4', 'd4']], ['w', 'domino', ['c5', 'd5']]]);
-  const line = [['c4', 'd3'], ['h10', 'h9'], ['d5', 'c6'], ['h9', 'h10'], ['d3', 'd5'], ['h10', 'h9'], ['c6', 'c4'], ['h9', 'h10'],
-    ['c4', 'b5'], ['h10', 'h9'], ['d5', 'e4'], ['h9', 'h10'], ['b5', 'd5'], ['h10', 'h9'], ['e4', 'c4'], ['h9', 'h10']];
-  for (const [from, to] of line) {
-    const r = playMove(s, { from, to });
-    assert.ok(r.ok, `${from}-${to}: ${r.error}`);
-    s = r.state;
-  }
-  assert.equal(s.result, null, 'the first arrangement only occurred twice');
 });
 
 test('sample preset armies are valid under the current rules', async () => {

@@ -1,8 +1,8 @@
 // Board view: renders an engine state with highlights; reports taps and drags.
 import { h, svgEl } from './dom.js';
-import { pieceMarkup } from './pieces.js';
+import { pieceMarkup, pieceName } from './pieces.js';
 import { fileOf, rankOf, sqName, frozenSet, isCenter, hunterRange, findKing } from '/shared/engine.js';
-import { BOARD_FILES as W, BOARD_RANKS as H, PIECE_META } from '/shared/config.js';
+import { BOARD_FILES as W, BOARD_RANKS as H } from '/shared/config.js';
 import { settings } from './settings.js';
 
 export class BoardView {
@@ -48,12 +48,12 @@ export class BoardView {
     return { x: this.flipped ? W - 1 - f : f, y: this.flipped ? r : H - 1 - r };
   }
 
-  place(el, i, w = 1, hh = 1) {
+  place(el, i) {
     const p = this.pos(i);
     el.style.left = (p.x * 100) / W + '%';
     el.style.top = (p.y * 100) / H + '%';
-    el.style.width = (w * 100) / W + '%';
-    el.style.height = (hh * 100) / H + '%';
+    el.style.width = 100 / W + '%';
+    el.style.height = 100 / H + '%';
     return el;
   }
 
@@ -189,8 +189,7 @@ export class BoardView {
     for (const p of Object.values(s.pieces)) {
       seen.add(p.id);
       let el = this.pieceEls.get(p.id);
-      const horiz = p.type === 'domino' && rankOf(p.sq) === rankOf(p.sq2);
-      const key = `${p.type}|${p.color}|${p.type === 'discus' ? p.hasDisk : ''}|${p.type === 'domino' ? (horiz ? 'h' : 'v') : ''}`;
+      const key = `${p.type}|${p.color}|${p.type === 'discus' ? p.hasDisk : ''}`;
       if (!el) {
         el = h('div.pc');
         this.pieceEls.set(p.id, el);
@@ -199,10 +198,10 @@ export class BoardView {
       if (el.dataset.key !== key) {
         el.dataset.key = key;
         el.innerHTML = '';
-        el.appendChild(svgEl(pieceMarkup(p.type, p.color, { hasDisk: p.hasDisk, domino: p.type === 'domino' ? (horiz ? 'h' : 'v') : null })));
+        el.appendChild(svgEl(pieceMarkup(p.type, p.color, { hasDisk: p.hasDisk })));
       }
       el.className = 'pc ' + p.color + ' t-' + p.type;
-      el.setAttribute('aria-label', `${p.color === 'w' ? 'White' : 'Black'} ${PIECE_META[p.type].name} on ${sqName(p.sq)}`);
+      el.setAttribute('aria-label', `${p.color === 'w' ? 'White' : 'Black'} ${pieceName(p.type)} on ${sqName(p.sq)}`);
       if (frozen.has(p.id)) el.classList.add('frozen');
       if (p.type === 'centurion' && isCenter(p.sq)) el.classList.add('empowered');
       let badge = el.querySelector('.badge');
@@ -210,19 +209,7 @@ export class BoardView {
         if (!badge) badge = el.appendChild(h('span.badge'));
         badge.textContent = String(hunterRange(p));
       } else if (badge) badge.remove();
-      if (p.type === 'domino') {
-        let a;
-        if (horiz) {
-          const left = this.pos(p.sq).x < this.pos(p.sq2).x ? p.sq : p.sq2;
-          a = left;
-          this.place(el, a, 2, 1);
-        } else {
-          const upper = this.pos(p.sq).y < this.pos(p.sq2).y ? p.sq : p.sq2;
-          this.place(el, upper, 1, 2);
-        }
-      } else {
-        this.place(el, p.sq);
-      }
+      this.place(el, p.sq);
     }
     for (const [id, el] of this.pieceEls) {
       if (!seen.has(id)) {
@@ -233,18 +220,8 @@ export class BoardView {
     // ghost (placement preview)
     if (model.ghost) {
       const g = model.ghost;
-      let el;
-      if (g.type === 'domino' && g.squares.length === 2) {
-        const horiz = rankOf(g.squares[0]) === rankOf(g.squares[1]);
-        const a = horiz
-          ? (this.pos(g.squares[0]).x < this.pos(g.squares[1]).x ? g.squares[0] : g.squares[1])
-          : (this.pos(g.squares[0]).y < this.pos(g.squares[1]).y ? g.squares[0] : g.squares[1]);
-        el = this.place(h('div.pc.ghost'), a, horiz ? 2 : 1, horiz ? 1 : 2);
-        el.appendChild(svgEl(pieceMarkup('domino', g.color, { domino: horiz ? 'h' : 'v' })));
-      } else {
-        el = this.place(h('div.pc.ghost'), g.squares[0]);
-        el.appendChild(svgEl(pieceMarkup(g.type, g.color)));
-      }
+      const el = this.place(h('div.pc.ghost'), g.squares[0]);
+      el.appendChild(svgEl(pieceMarkup(g.type, g.color)));
       top.appendChild(el);
     }
   }

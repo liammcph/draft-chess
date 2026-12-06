@@ -1,6 +1,6 @@
 # Draft Chess (prototype)
 
-A chess variant on an **8×10 board** where each player spends **100 points** drafting an army from the classic pieces and **eight new ones**, then plays normal chess with them. Built to playtest mechanics with many people online and to collect the data needed to balance piece costs.
+A chess variant on an **8×10 board** where each player spends **100 points** drafting an army from the classic pieces and **seven new ones**, then plays normal chess with them. Built to playtest mechanics with many people online and to collect the data needed to balance piece costs.
 
 - **Deploying for a playtest:** [docs/DEPLOY.md](docs/DEPLOY.md) (Render, about $13/month, about 15 minutes)
 - **Exact rules and the open questions I resolved:** [docs/RULES.md](docs/RULES.md)
@@ -8,7 +8,7 @@ A chess variant on an **8×10 board** where each player spends **100 points** dr
 ## What's in it
 
 **Playing**
-- One public URL. **Find an opponent** (matchmaking) or **Invite a friend** (shareable link, choose your colour).
+- One public URL. **Find an opponent** (matchmaking) or **Invite a friend** (one tap makes a shareable link; colours are random).
 - **Draft mode** (take turns buying pieces) or **Preset mode** (bring an army from the Army builder; both armies are revealed at once).
 - Anonymous guest identity per browser, no sign-up. Display names can be changed in Settings.
 - Refresh, a closed tab or a dropped connection restores the same seat, draft, board and turn.
@@ -18,10 +18,11 @@ A chess variant on an **8×10 board** where each player spends **100 points** dr
 - Move list with replay (arrow keys), board flip, resign, draw offers, **rematch** (colours swap), claim the win when the opponent leaves, sounds, and a post-game rating/feedback form.
 - **Two tutorials** (skippable and replayable): *I know chess* goes straight to the board differences, the draft and a hands-on move with each new piece. *New to chess* first covers making a move, capturing and getting out of check (by moving, blocking and capturing).
 - **Pass & play** on one device for quick local testing (not recorded).
+- Phone layout: in games, the tutorial and the army builder, the board shrinks to fit so the board and the piece shop are on screen together.
 
 **Server and data**
 - The server validates every purchase and move with the same rules engine the browser uses. Every action carries a unique id, so a retried action is applied **at most once**.
-- Postgres stores everything needed to reconstruct any game and compare balance across rule changes: rules version + rules hash + full rules config, mode, guest ids, names, colours, who drafted first, every purchase (cost, squares, budget left, pick order), the full starting layout, every move and special action (explosions, throws, pivots, promotions, captures), all with timestamps, plus result, reason, presence (connect/disconnect) events and feedback. Unfinished games are kept.
+- Postgres stores everything needed to reconstruct any game and compare balance across rule changes: rules version + rules hash + full rules config, mode, guest ids, names, colours, who drafted first, every purchase (cost, squares, budget left, pick order), the full starting layout, every move and special action (explosions, throws, promotions, captures), all with timestamps, plus result, reason, presence (connect/disconnect) events and feedback. Unfinished games are kept.
 - **Owner dashboard** at `/admin` (password = `ADMIN_TOKEN`): pick rate and win rate per piece, White/first-drafter advantage, how games ended, filterable by rules version, mode and date. CSV/JSON downloads.
 
 ## Run it locally
@@ -51,10 +52,10 @@ Download **`sides.csv`** from `/admin`. It has one row per player per game, with
 Other files: `purchases.csv` (every buy, in order, with cost, squares and budget left), `actions.csv` (every move and special action, with notation and full detail in JSON), `games.csv` (one row per game), `feedback.csv`, `presence.csv` and `full.json` (everything, nested per game). Exports accept the dashboard filters, and scripts can call them with `Authorization: Bearer <ADMIN_TOKEN>`:
 
 ```bash
-curl -H "Authorization: Bearer $ADMIN_TOKEN" "https://<your-url>/api/admin/export/sides.csv?rules=0.1.0" -o sides.csv
+curl -H "Authorization: Bearer $ADMIN_TOKEN" "https://<your-url>/api/admin/export/sides.csv?rules=0.2.0" -o sides.csv
 ```
 
-Move notation is long algebraic with letters K Q R B N, X (Bomber), C (Centurion), D (Discus), M (Medusa), S (Skirmisher), W (Warden), H (Hunter) and O (Domino). Suffixes: `x` capture, `>` Discus throw, `*` Bomber explosion, `^` disk pick-up, `=Q` promotion, `+`/`#` check/mate.
+Move notation is long algebraic with letters K Q R B N, X (Bomber), C (Centurion), D (Discus), M (Medusa), S (Skirmisher), W (Warden) and H (Hunter). Suffixes: `x` capture, `>` Discus throw, `*` Bomber explosion, `^` disk pick-up, `=Q` promotion, `+`/`#` check/mate.
 
 ## Project layout
 

@@ -1,69 +1,76 @@
 // Pass & play: both sides on one device. Runs entirely in the browser (not recorded).
-import { h, clear, toast, confirmDialog, add } from '../dom.js';
+import { h, clear, toast, confirmDialog, add, icon } from '../dom.js';
 import { BoardView } from '../board.js';
 import { PlayController, PlacementController, shop } from '../controllers.js';
-import { pieceCard } from '../pieces.js';
-import { listArmies, armyCost } from '../presets.js';
+import { pieceCard, pieceName } from '../pieces.js';
+import { listArmies, armyCost, armyValid } from '../presets.js';
 import { play, soundForMove } from '../sound.js';
 import { settings } from '../settings.js';
-import { moveLabel, REASON_TEXT, COLOR_NAME } from './game.js';
+import { REASON_TEXT } from './game.js';
+import {
+  COLOR_NAME, tableLayout, homeButton, renderPlate, statusRow, pieceBrief, infoButton, movesList, capitalize,
+} from '../ui.js';
 import * as E from '/shared/engine.js';
+import { pieceCost } from '/shared/config.js';
+
+export const layout = 'fit';
 
 export function mount(root) {
   let state = null;
   let history = [];
   let records = [];
-  let inspected = null;
+  let inspected = null; // { type, pid }
   let manualFlip = false;
 
-  add(root, h('section.hero', h('h1', 'Pass & play'), h('p.tagline', 'Two players, one device. Handy for trying out pieces and rules. These games are not recorded.')));
-  const setupCard = h('section.card.narrow');
-  const gameWrap = h('div');
-  add(root, setupCard, gameWrap);
+  const setupPanel = h('section.panel.trim.narrow');
+  const T = tableLayout();
+  const statusSec = h('section');
+  const phaseSec = h('section');
+  const controlsSec = h('section');
+  const dock = h('div.panel.dock', statusSec, phaseSec, controlsSec);
+  const infoPanel = h('section.panel.desk-only');
+  add(T.side, dock, infoPanel);
+  add(root, setupPanel, T.el);
 
   // ---------------------------------------------------------------- setup
   function renderSetup() {
-    gameWrap.hidden = true;
-    setupCard.hidden = false;
-    const armies = listArmies();
+    T.el.hidden = true;
+    setupPanel.hidden = false;
+    root.classList.remove('screen-fit');
+    document.body.classList.remove('fit');
+    const armies = listArmies().filter((a) => armyValid(a.items));
     const mk = () => h('select', armies.map((a) => h('option', { value: a.id }, `${a.name} (${armyCost(a.items)} pts)`)));
     const wSel = mk();
     const bSel = mk();
     bSel.selectedIndex = Math.min(1, armies.length - 1);
     let mode = 'draft';
-    const presetRow = h('div', { hidden: true },
-      h('p', h('label', 'White army ', wSel)), h('p', h('label', 'Black army ', bSel)));
-    const modeSel = h('select', h('option', { value: 'draft' }, 'Draft (take turns buying)'), h('option', { value: 'preset' }, 'Preset armies'));
-    modeSel.addEventListener('change', () => { mode = modeSel.value; presetRow.hidden = mode !== 'preset'; });
-    add(clear(setupCard), h('h2', 'New local game'), h('p', h('label', 'Mode ', modeSel)), presetRow,
+    const presetRows = h('div', { hidden: true },
+      h('div.army-row', h('span.swatch.w'), h('span', { style: { width: '48px' } }, 'White'), wSel),
+      h('div.army-row', h('span.swatch.b'), h('span', { style: { width: '48px' } }, 'Black'), bSel));
+    const seg = h('div.seg', { role: 'group', 'aria-label': 'Game mode', style: { marginBottom: '14px' } },
+      ['draft', 'preset'].map((m) => h('button', { type: 'button', 'aria-pressed': String(m === mode), onclick: () => {
+        mode = m;
+        for (const b of seg.children) b.setAttribute('aria-pressed', String(b.textContent.toLowerCase() === m));
+        presetRows.hidden = m !== 'preset';
+      } }, m === 'draft' ? 'Draft' : 'Preset')));
+    add(clear(setupPanel),
+      h('h1', 'Pass & play'),
+      h('p.muted', 'Two players, one device. Good for trying out pieces. These games aren’t recorded.'),
+      seg, presetRows,
       h('button.btn.primary.big.block', {
         onclick: () => {
-          if (mode === 'draft') start(E.newGameState('draft', Math.random() < 0.5 ? 'w' : 'b'));
-          else {
-            const s = E.newGameState('preset');
-            const wa = armies.find((a) => a.id === wSel.value);
-            const ba = armies.find((a) => a.id === bSel.value);
-            const w = E.validateArmy(s, 'w', wa.items);
-            const b = E.validateArmy(s, 'b', ba.items);
-            if (!w.ok || !b.ok) return toast('One of those armies is not valid.', 'error');
-            start(E.applyArmies(s, { w: w.placements, b: b.placements }));
-          }
+          if (mode === 'draft') return start(E.newGameState('draft', Math.random() < 0.5 ? 'w' : 'b'));
+          const s = E.newGameState('preset');
+          const w = E.validateArmy(s, 'w', armies.find((a) => a.id === wSel.value).items);
+          const b = E.validateArmy(s, 'b', armies.find((a) => a.id === bSel.value).items);
+          if (!w.ok || !b.ok) return toast('One of those armies isn’t valid.', 'error');
+          start(E.applyArmies(s, { w: w.placements, b: b.placements }));
         },
-      }, 'Start'));
+      }, 'Start'),
+      h('p.links', h('a', { href: '/', 'data-link': '' }, 'Back to the home page')));
   }
 
   // ----------------------------------------------------------------- game
-  const boardHost = h('div');
-  const status = h('section.card');
-  const phase = h('section.card');
-  const info = h('section.card');
-  add(gameWrap, h('div.game', h('div.board-col', boardHost), h('div.side-col', status, phase,
-    h('section.card', h('div.controls',
-      h('button.btn', { onclick: undo }, 'Undo'),
-      h('button.btn', { onclick: () => { manualFlip = !manualFlip; render(); } }, 'Flip'),
-      h('button.btn', { onclick: async () => { if (await confirmDialog('Abandon this game and start a new one?', { ok: 'New game' })) renderSetup(); } }, 'New game'))),
-    info)));
-
   const toMove = () => (state.phase === 'draft' ? state.draft.turn : state.turn);
   const playCtl = new PlayController({
     getState: () => state,
@@ -74,12 +81,13 @@ export function mount(root) {
       history.push(state);
       records.push(r.record);
       state = r.state;
+      inspected = null;
       play(soundForMove(r.record));
       if (r.record.kind === 'explode') board.flash(r.state.last.blast);
       if (state.phase === 'over') play('end');
       render();
     },
-    onInspect: (p) => { inspected = p; renderInfo(); },
+    onInspect: (p) => { inspected = { type: p.type, pid: p.id }; renderStatus(); renderInfo(); },
     onChange: () => renderBoard(),
   });
   const placeCtl = new PlacementController({
@@ -91,24 +99,37 @@ export function mount(root) {
       if (!r.ok) return toast(r.error, 'error');
       history.push(state);
       state = r.state;
+      inspected = null;
       play('place');
       render();
     },
-    onChange: () => { renderBoard(); shopUi.update(); },
+    onChange: () => { renderBoard(); shopUi.update(); renderStatus(); renderInfo(); },
   });
+  const budget = () => (state?.draft?.turn ? E.budgetLeft(state, state.draft.turn) : 0);
   const shopUi = shop({
-    getBudget: () => (state?.draft?.turn ? E.budgetLeft(state, state.draft.turn) : 0),
+    getBudget: budget,
     getSelected: () => placeCtl.type,
-    onSelect: (t) => placeCtl.setType(t),
-    enabled: () => state?.phase === 'draft',
+    canBuy: () => state?.phase === 'draft',
     color: () => state?.draft?.turn || 'w',
+    onPick: (t) => {
+      if (state.phase === 'draft' && pieceCost(t) <= budget()) {
+        placeCtl.setType(t);
+        inspected = placeCtl.type ? { type: t, pid: null } : null;
+      } else {
+        inspected = { type: t, pid: null };
+        toast(`Not enough points for a ${pieceName(t)}.`);
+      }
+      shopUi.update();
+      renderStatus();
+      renderInfo();
+    },
   });
-  const board = new BoardView(boardHost, {
+  const board = new BoardView(T.boardHost, {
     onTap: (sq) => {
       if (state.phase === 'draft') {
         if (!placeCtl.tap(sq)) {
           const pid = state.board[sq];
-          if (pid != null) { inspected = state.pieces[pid]; renderInfo(); }
+          if (pid != null) { inspected = { type: state.pieces[pid].type, pid }; renderStatus(); renderInfo(); }
         }
         return;
       }
@@ -125,8 +146,10 @@ export function mount(root) {
     records = [];
     inspected = null;
     manualFlip = false;
-    setupCard.hidden = true;
-    gameWrap.hidden = false;
+    setupPanel.hidden = true;
+    T.el.hidden = false;
+    root.classList.add('screen-fit');
+    document.body.classList.add('fit');
     render();
   }
 
@@ -136,67 +159,114 @@ export function mount(root) {
     if (state.phase !== 'draft' && prev.phase !== 'draft' && records.length) records.pop();
     state = prev;
     playCtl.reset();
+    placeCtl.clear();
+    inspected = null;
     render();
   }
 
   function render() {
+    dock.dataset.phase = state.phase;
     renderBoard();
+    renderPlates();
     renderStatus();
     renderPhase();
+    renderControls();
     renderInfo();
   }
 
-  function renderBoard() {
+  const facing = () => {
     const side = state.phase === 'over' ? 'w' : toMove() || 'w';
-    board.setFlipped(((settings.autoFlipLocal ? side : 'w') === 'b') !== manualFlip);
+    return ((settings.autoFlipLocal ? side : 'w') === 'b') !== manualFlip ? 'b' : 'w';
+  };
+
+  function renderBoard() {
+    board.setFlipped(facing() === 'b');
     const model = { state, last: state.last };
     Object.assign(model, state.phase === 'draft' ? placeCtl.model() : playCtl.model());
     board.render(model);
   }
 
-  function renderStatus() {
-    let text;
-    if (state.phase === 'draft') text = `${COLOR_NAME[state.draft.turn]}: pick a piece (${E.budgetLeft(state, state.draft.turn)} pts left)`;
-    else if (state.phase === 'play') text = `${COLOR_NAME[state.turn]} to move${state.check ? ': check!' : ''}`;
-    else {
-      const r = state.result;
-      text = (r.winner ? `${COLOR_NAME[r.winner]} wins ` : 'Draw ') + (REASON_TEXT[r.reason] || r.reason);
+  function renderPlates() {
+    const bottom = facing();
+    for (const color of ['w', 'b']) {
+      const el = color === bottom ? T.bottom : T.top;
+      let meter = null;
+      if (state.phase === 'draft') meter = state.draft.done[color] ? `Done · ${E.budgetLeft(state, color)}` : `${E.budgetLeft(state, color)} pts`;
+      renderPlate(el, {
+        color, name: COLOR_NAME[color],
+        captured: (state.graveyard || []).filter((g) => g.color !== color),
+        meter, active: state.phase !== 'over' && toMove() === color,
+        lead: el === T.top ? homeButton() : null,
+      });
     }
-    add(clear(status), h('div.status' + (state.check ? '.check' : ''), text), settings.autoFlipLocal ? h('div.substatus', 'The board turns to face whoever is to move.') : null);
   }
 
-  function renderPhase() {
-    clear(phase);
+  function renderStatus() {
+    clear(statusSec);
+    let headline;
+    let cls = 'your-turn';
+    let fallback;
+    if (state.phase === 'draft') {
+      headline = `${COLOR_NAME[state.draft.turn]}’s pick`;
+      fallback = placeCtl.type ? `Tap a gold dot to place the ${pieceName(placeCtl.type)}.` : 'Pick a piece, then tap a gold dot.';
+    } else if (state.phase === 'play') {
+      headline = state.check ? `Check! ${COLOR_NAME[state.turn]} to move` : `${COLOR_NAME[state.turn]} to move`;
+      if (state.check) cls = 'check';
+      fallback = settings.autoFlipLocal ? 'The board turns to face whoever is to move.' : 'Tap a piece to see its moves.';
+    } else {
+      const r = state.result;
+      headline = r.winner ? `${COLOR_NAME[r.winner]} wins` : 'Draw';
+      fallback = capitalize(REASON_TEXT[r.reason] || r.reason) + '.';
+    }
+    const ins = inspected && (inspected.pid == null || state.pieces[inspected.pid]) ? inspected : null;
+    const live = ins?.pid != null ? state.pieces[ins.pid] : null;
+    const sub = ins
+      ? [h('span.mob-only', pieceBrief(ins.type, { color: live?.color || 'w', owner: live ? COLOR_NAME[live.color] : '' })), h('span.desk-only', fallback)]
+      : fallback;
+    const actions = [];
+    if (ins) actions.push(h('span.mob-only', infoButton(ins.type, live)));
     if (state.phase === 'draft') {
       const c = state.draft.turn;
-      shopUi.update();
-      add(phase, h('h3', `${COLOR_NAME[c]} is buying`), shopUi.el,
-        h('button.btn.block', { style: { marginTop: '10px' }, onclick: () => {
+      actions.push(h('button.btn.primary', {
+        onclick: () => {
           const r = E.draftDone(state, c);
           if (!r.ok) return;
           history.push(state);
           state = r.state;
-          placeCtl.type = null;
+          placeCtl.clear();
           render();
-        } }, `${COLOR_NAME[c]}: done buying`));
+        },
+      }, 'Done buying'));
+    }
+    add(statusSec, statusRow({ headline, cls, sub, actions }));
+  }
+
+  function renderPhase() {
+    clear(phaseSec);
+    if (state.phase === 'draft') {
+      shopUi.update();
+      add(phaseSec, shopUi.el);
       return;
     }
-    const rows = [];
-    for (let i = 0; i < records.length; i += 2) {
-      rows.push(h('tr', h('td.num', `${i / 2 + 1}.`), h('td', moveLabel(records[i])), h('td', records[i + 1] ? moveLabel(records[i + 1]) : '')));
-    }
-    add(phase, h('h3', 'Moves'), h('div.move-list', rows.length ? h('table', h('tbody', rows)) : h('div.empty', 'No moves yet.')));
+    add(phaseSec, h('div.moves-head.desk-only', h('h3', 'Moves')), movesList(records));
+  }
+
+  function renderControls() {
+    add(clear(controlsSec), h('div.controls',
+      h('button.btn', { onclick: undo, disabled: !history.length }, 'Undo'),
+      h('button.btn', { onclick: () => { manualFlip = !manualFlip; render(); } }, icon('flip'), 'Flip'),
+      h('button.btn', { onclick: async () => { if (await confirmDialog('Abandon this game and set up a new one?', { ok: 'New game', title: 'New game?' })) renderSetup(); } }, 'New game')));
   }
 
   function renderInfo() {
-    clear(info);
-    if (!inspected || !state.pieces[inspected.id]) {
-      add(info, h('p.muted', 'Tap any piece to see how it moves.'));
+    clear(infoPanel);
+    const live = inspected?.pid != null ? state.pieces[inspected.pid] : null;
+    if (!inspected || (inspected.pid != null && !live)) {
+      add(infoPanel, h('p.muted', { style: { margin: 0 } }, 'Tap any piece to see how it moves.'));
       return;
     }
-    const live = state.pieces[inspected.id];
-    const frozen = state.phase !== 'draft' && E.frozenSet(state).has(live.id);
-    add(info, pieceCard(live.type, { ...live, frozen }, { compact: true }));
+    const frozen = live && state.phase !== 'draft' && E.frozenSet(state).has(live.id);
+    add(infoPanel, pieceCard(inspected.type, live ? { ...live, frozen } : null));
   }
 
   renderSetup();

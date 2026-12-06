@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 
 export const GAME_TITLE = 'Draft Chess';
-export const RULES_VERSION = '0.1.0';
+export const RULES_VERSION = '0.2.0';
 
 export const BOARD_FILES = 8;   // a–h  (board is 8 wide)
 export const BOARD_RANKS = 10;  // 1–10 (board is 10 long)
@@ -31,11 +31,10 @@ export const RULES = {
     bomber: 7,
     centurion: 11,
     discus: 10,
-    medusa: 22,
+    medusa: 23,
     skirmisher: 3,
     warden: 10,
     hunter: 5,
-    domino: 9,
   },
   // First drafter: 'random' (coin flip, recorded per game), 'white' or 'black'.
   firstDrafter: 'random',
@@ -46,9 +45,8 @@ export const RULES = {
   hunterBaseRange: 2,
   hunterRangePerCapture: 1,
   skirmisherDoubleStep: false,
-  dominoQuarterTurns: true,       // allow 90° pivots (needed to change direction)
   frozenPiecesGiveCheck: false,   // a piece frozen by Medusa cannot attack, so it cannot give check
-  promotionExcludes: ['domino'],  // a two-square piece cannot appear from a pawn
+  promotionExcludes: [],          // buyable types a pawn may NOT promote to
   fiftyMoveRulePlies: 100,        // automatic draw after 50 moves each with no capture or pawn move
   repetitionLimit: 3,             // automatic draw on threefold repetition
 };
@@ -62,7 +60,7 @@ export const TIMERS = {
 };
 
 export const STANDARD_TYPES = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
-export const VARIANT_TYPES = ['bomber', 'centurion', 'discus', 'medusa', 'skirmisher', 'warden', 'hunter', 'domino'];
+export const VARIANT_TYPES = ['bomber', 'centurion', 'discus', 'medusa', 'skirmisher', 'warden', 'hunter'];
 export const BUYABLE_TYPES = ['queen', 'rook', 'bishop', 'knight', ...VARIANT_TYPES];
 export const PROMOTION_TYPES = BUYABLE_TYPES.filter((t) => !RULES.promotionExcludes.includes(t));
 
@@ -81,7 +79,6 @@ export const PIECE_META = {
   skirmisher: { name: 'Skirmisher', letter: 'S' },
   warden: { name: 'Warden', letter: 'W' },
   hunter: { name: 'Hunter', letter: 'H' },
-  domino: { name: 'Domino', letter: 'O' },
 };
 
 export function pieceCost(type) {
