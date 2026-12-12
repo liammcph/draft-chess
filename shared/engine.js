@@ -289,7 +289,7 @@ function genDiscus(s, p, out, capOnly) {
   }
 }
 
-// 5. Skirmisher: one step forward or backward (never capturing), captures one
+// 5. Goblin (id 'skirmisher'): one step forward or backward (never capturing), captures one
 //    square diagonally forward. Never promotes.
 function genSkirmisher(s, p, out, capOnly) {
   const dir = p.color === 'w' ? 1 : -1;
@@ -336,7 +336,7 @@ export function genMoves(s, p, out = [], capOnly = false) {
     case 'knight': genSteps(s, p, KNIGHT, true, out, capOnly); break;
     case 'pawn': genPawn(s, p, out, capOnly); break;
     case 'bomber': genBomber(s, p, out, capOnly); break;
-    // 2. Centurion: king moves; queen moves when it starts on a center square.
+    // 2. Werewolf (id 'centurion'): king moves; queen moves when it starts on a center square.
     case 'centurion':
       if (CENTER.has(p.sq)) genSlide(s, p, ALL8, 99, true, out, capOnly);
       else genSteps(s, p, ALL8, true, out, capOnly);
@@ -346,7 +346,7 @@ export function genMoves(s, p, out = [], capOnly = false) {
     case 'medusa': if (!capOnly) genSlide(s, p, ORTH, 99, false, out, false); break;
     case 'skirmisher': genSkirmisher(s, p, out, capOnly); break;
     case 'warden': genWarden(s, p, out, capOnly); break;
-    // 7. Hunter: bishop moves with range 2, +1 for every capture it makes.
+    // 7. Vampire (id 'hunter'): bishop moves with range 2, +1 for every capture it makes.
     case 'hunter': genSlide(s, p, DIAG, hunterRange(p), true, out, capOnly); break;
     default: break;
   }

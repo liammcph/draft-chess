@@ -29,11 +29,9 @@ const ART = {
     <path class="fuse" d="M56 25c5-10 15-13 22-9"/>
     <path class="spark" d="M82 5l3 8 8-2-6 6 6 7-9-3-4 8-1-9-9-1 8-4z"/>
     <path class="d" d="M30 53c3-9 9-14 17-16"/>`,
-  centurion: `<path class="crest" d="M18 42C21 12 79 12 82 42l-9 2C68 24 32 24 27 44z"/>
-    <path class="f" d="M26 64c0-23 10-34 24-34s24 11 24 34z"/>
-    <path class="f" d="M27 62h14v19c-7 2-12 0-14-4z"/><path class="f" d="M73 62H59v19c7 2 12 0 14-4z"/>
-    <rect class="f" x="19" y="57" width="62" height="9" rx="3"/><path class="d" d="M50 33v22"/>
-    <rect class="f" x="31" y="84" width="38" height="8" rx="3"/>`,
+  centurion: `<path class="f" d="M15 92c0-22 6-36 14-46l-3-16 5-22 11 16 30-12 4 5-16 13 10 1-15 9-11 1 11 4-8 5 11 5-8 5 11 7-6 3c6 6 10 14 11 22z"/>
+    <path class="d" d="M32 14l2 12"/><circle class="dd" cx="45" cy="30" r="2.8"/><circle class="dd" cx="73" cy="14" r="2.4"/>
+    <path class="moon" d="M92.5 2.2A9 9 0 1 0 92.5 17.8 9 9 0 0 1 92.5 2.2z"/>`,
   discus: `<circle class="f" cx="38" cy="24" r="11"/>
     <path class="f" d="M24 84c0-19 5-34 14-45 9 11 14 26 14 45z"/>
     <rect class="f" x="15" y="81" width="46" height="11" rx="4"/>`,
@@ -42,15 +40,21 @@ const ART = {
     <circle class="f" cx="50" cy="50" r="21"/>
     <circle class="dd" cx="42" cy="48" r="3.6"/><circle class="dd" cx="58" cy="48" r="3.6"/>
     <path class="d" d="M43 59c4 3 10 3 14 0"/><path class="f" d="M31 92c2-12 9-19 19-19s17 7 19 19z"/>`,
-  skirmisher: `<circle class="f" cx="40" cy="31" r="12"/>
-    <path class="f" d="M28 84c0-14 5-25 8-33h8c3 8 8 19 8 33z"/>
-    <rect class="f" x="19" y="81" width="42" height="11" rx="4"/>
-    <path class="arrow" d="M77 12l12 16h-7v44h7L77 88 65 72h7V28h-7z"/>`,
+  skirmisher: `<path class="f" d="M28 33 8 21l14 20z"/><path class="f" d="M46 33l20-12-14 20z"/>
+    <circle class="f" cx="37" cy="36" r="12"/>
+    <circle class="dd" cx="32.5" cy="35" r="2.4"/><circle class="dd" cx="41.5" cy="35" r="2.4"/>
+    <path class="d" d="M32 42c3 2 7 2 10 0"/>
+    <path class="f" d="M25 84c0-14 5-25 8-33h8c3 8 8 19 8 33z"/>
+    <rect class="f" x="16" y="81" width="42" height="11" rx="4"/>
+    <path class="arrow" d="M81 12l12 16h-7v44h7L81 88 69 72h7V28h-7z"/>`,
   warden: `<path class="f" d="M50 7l33 12c0 35-10 57-33 74C27 76 17 54 17 19z"/>
     <path class="plus" d="M44 24h12v16h16v12H56v16H44V52H28V40h16z"/>`,
-  hunter: `<g transform="rotate(-45 50 50)"><path class="f" d="M30 8c34 12 38 72 0 84l-5-7c27-11 26-60 0-70z"/>
-    <path class="d" d="M28 13v74"/><path class="shaft" d="M12 50h62"/><path class="head" d="M70 39l18 11-18 11z"/>
-    <path class="shaft" d="M13 43l7 7-7 7"/></g>`,
+  hunter: `<path class="cape" d="M19 64 12 18l21 16 17-8 17 8 21-16-7 46z"/>
+    <path class="f" d="M11 92c2-20 12-31 26-34l13 13 13-13c14 3 24 14 26 34z"/>
+    <path class="f" d="M50 28c-11 0-18 9-18 21 0 13 8 22 18 22s18-9 18-22c0-12-7-21-18-21z"/>
+    <path class="dd" d="M31 48c0-13 8-21 19-21s19 8 19 21c-5-5-11-7-15-4l-4 8-4-8c-4-3-10-1-15 4z"/>
+    <circle class="eye" cx="43" cy="53" r="2.6"/><circle class="eye" cx="57" cy="53" r="2.6"/>
+    <path class="d" d="M43 62h14"/><path class="fang" d="M44.5 62l2 6 2-6zM51.5 62l2 6 2-6z"/>`,
 };
 
 const DISK_HELD = `<g class="disk"><circle cx="71" cy="47" r="16"/><circle class="disk-in" cx="71" cy="47" r="5"/></g>`;
@@ -105,8 +109,8 @@ export const PIECE_INFO = {
   },
   centurion: {
     short: 'King moves. Queen moves from a centre square.',
-    summary: 'Moves like a King. If it starts its move on a centre square, it moves like a Queen.',
-    rules: [`The centre squares (${RULES.centerSquares.join(', ')}) are outlined in gold.`],
+    summary: 'Moves like a King. If it starts its move on a centre square, it transforms and moves like a Queen.',
+    rules: [`The centre squares (${RULES.centerSquares.join(', ')}) are outlined in gold. Think of them as the full moon.`],
   },
   discus: {
     short: 'King steps. Throws its disk 2 squares to capture.',
@@ -140,7 +144,7 @@ export const PIECE_INFO = {
   },
   hunter: {
     short: `Diagonal, range ${RULES.hunterBaseRange}. +${RULES.hunterRangePerCapture} range per capture.`,
-    summary: `Moves diagonally up to ${RULES.hunterBaseRange} squares. Each capture adds ${RULES.hunterRangePerCapture} to its range.`,
+    summary: `Moves diagonally up to ${RULES.hunterBaseRange} squares. Every capture feeds it, adding ${RULES.hunterRangePerCapture} to its range.`,
     rules: ['The badge on the piece shows its current range.'],
   },
 };

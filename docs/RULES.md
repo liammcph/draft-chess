@@ -10,7 +10,7 @@ Everything tunable lives in [`shared/config.js`](../shared/config.js). The same 
 - The rest of ranks 1–2 (White) and 9–10 (Black) start empty: that's where your army goes (15 squares each).
 - Everything else is bought in the draft. Pawns and the King are free; you always get 8 pawns and can't buy more.
 - No castling. Pawns move one square forward, or two on their first move. En passant works as in normal chess. Pawns promote on the far rank (10 for White, 1 for Black) to any purchasable piece.
-- Otherwise it's standard chess: check, checkmate and stalemate. Draws are automatic on threefold repetition, 50 moves each with no capture or pawn move, or insufficient material (bare kings, a single Bishop/Knight/Hunter, or only Medusas left). Players can also agree a draw.
+- Otherwise it's standard chess: check, checkmate and stalemate. Draws are automatic on threefold repetition, 50 moves each with no capture or pawn move, or insufficient material (bare kings, a single Bishop/Knight/Vampire, or only Medusas left). Players can also agree a draw.
 
 ## The draft (Draft mode)
 
@@ -27,24 +27,24 @@ Everything tunable lives in [`shared/config.js`](../shared/config.js). The same 
 | Piece | Cost | Piece | Cost |
 |---|---|---|---|
 | Queen | 23 | Bomber | 7 |
-| Rook | 16 | Centurion | 11 |
+| Rook | 16 | Werewolf | 11 |
 | Bishop | 8 | Discus | 10 |
 | Knight | 7 | Medusa | 23 |
-| | | Skirmisher | 3 |
+| | | Goblin | 3 |
 | | | Warden | 10 |
-| | | Hunter | 5 |
+| | | Vampire | 5 |
 
-The variant names are placeholders. Change them in `PIECE_META` in `shared/config.js`.
+Display names are set in `PIECE_META` in `shared/config.js`. Three pieces keep their old working names as ids in the code, so stored games and saved armies still load: `centurion` is the Werewolf, `skirmisher` the Goblin and `hunter` the Vampire.
 
 ## The seven new pieces
 
 1. **Bomber (7).** Moves like a rook, 1–3 squares. When it captures, it explodes: the Bomber, the captured piece, **and whatever stands on the next square beyond the target in the direction of travel** are all removed. That includes your own piece on that square. A king that could be blown up (as the target or as the square behind it) is in check. You may not make a capture that would blow up your own king. Thrown discus disks are not destroyed by the blast.
-2. **Centurion (11).** Moves and captures like a king. If it **starts its move** on one of the four centre squares (d5, e5, d6, e6), it moves and captures like a queen.
+2. **Werewolf (11).** Moves and captures like a king. If it **starts its move** on one of the four centre squares (d5, e5, d6, e6), it moves and captures like a queen.
 3. **Discus (10).** Steps one square in any direction but can't capture by moving. While holding its disk it may instead **throw** it exactly two squares in any of the 8 directions, flying over the first square (whatever is there). If an enemy piece is on the landing square, it is captured. Throwing onto an empty square is also allowed. The thrower doesn't move. The disk stays on the landing square, and the Discus must **step onto that square to pick it up** before throwing again. Each Discus can only pick up its own disk. Any piece may stand on a disk, which blocks the pick-up. Disks never block movement. If the Discus is captured, its disk disappears. A Discus holding its disk exactly two squares from a king (straight or diagonal) gives check.
 4. **Medusa (23).** Moves like a **rook** (any distance up, down, left or right) but **never captures**. Every enemy piece (not kings) on the 8 squares around it is **frozen** for as long as it stays there: it can't move, capture or throw, **and it doesn't give check**. So freezing the checking piece is a legal way out of check. Two enemy Medusas next to each other freeze each other.
-5. **Skirmisher (3).** Moves one square forward or one square backward (never capturing). Captures one square diagonally forward. Always exactly one square: no double step, no en passant and no promotion. Its moves don't reset the 50-move counter (captures do).
+5. **Goblin (3).** Moves one square forward or one square backward (never capturing). Captures one square diagonally forward. Always exactly one square: no double step, no en passant and no promotion. Its moves don't reset the 50-move counter (captures do).
 6. **Warden (10).** King moves, plus two squares straight up, down, left or right. The middle square must be empty.
-7. **Hunter (5).** Moves and captures diagonally up to **2 squares, +1 for each capture it makes**, with no maximum. The board shows its current range.
+7. **Vampire (5).** Moves and captures diagonally up to **2 squares, +1 for each capture it makes**, with no maximum. The board shows its current range.
 
 ## Abandonment and inactivity
 
@@ -73,13 +73,13 @@ These points were open in the original brief. All were confirmed by the owner on
 | 5 | Discus: can it throw at an empty square? | **Yes** (this also works as a "pass" move) | Confirmed | `RULES.discusThrowAtEmpty` |
 | 6 | Discus: how does it pick the disk up? | By **stepping onto** the disk's square (automatic) | Confirmed | design change |
 | 7 | Medusa: do frozen pieces still give check? | **No**: frozen pieces can't attack, so freezing ends a check | Confirmed | `RULES.frozenPiecesGiveCheck` |
-| 8 | Skirmisher: does it get the pawn's 2-square first move? | **No**: it always moves exactly 1 square | Confirmed | `RULES.skirmisherDoubleStep` |
-| 9 | Hunter: how much does range grow? | **+1 per capture, no cap** | Confirmed | `RULES.hunterRangePerCapture` |
+| 8 | Goblin: does it get the pawn's 2-square first move? | **No**: it always moves exactly 1 square | Confirmed | `RULES.skirmisherDoubleStep` |
+| 9 | Vampire: how much does range grow? | **+1 per capture, no cap** | Confirmed | `RULES.hunterRangePerCapture` |
 | 11 | "Promote to anything": including variants? | Any purchasable piece. Promotion is free | Confirmed | `RULES.promotionExcludes` |
 | 12 | Preset mode budget | Same **100-point** limit as the draft | Confirmed | `RULES.budget` |
 | 13 | Time control | **None**; the abandonment rules above apply instead | Confirmed | `TIMERS` |
 | 14 | Pass & play (local) games | **Not recorded**, since one person plays both sides | Confirmed | `public/js/screens/local.js` |
-| 15 | Piece names | Bomber, Centurion, Discus, Skirmisher, Warden, Hunter are working names | Confirmed | `PIECE_META` in `shared/config.js` |
+| 15 | Piece names | Mythical creatures that players already know, each tied to its ability: **Werewolf** (was Centurion), **Goblin** (was Skirmisher), **Vampire** (was Hunter). Bomber, Discus and Warden keep their names. Renamed 11 Dec 2026; moves and costs unchanged | Confirmed | `PIECE_META` in `shared/config.js` |
 
 ## Changes by rules version
 

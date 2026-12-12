@@ -5,7 +5,8 @@ A chess-variant prototype being playtested online: 8×10 board, each player draf
 ## Current status (as of 2026-12-08)
 
 - Live on Render, deployed from GitHub `liammcph/draft-chess` (branch `main`). Rules version **0.2.0**: Domino removed, Medusa moves like a rook and costs 23.
-- The owner is playtesting to settle the piece set and costs. **The AI opponent is on hold until then.** The research for it is in `reports/Variant chess engines for Draft Chess.md`. Its conclusion: build an alpha-beta bot on `shared/engine.js`, and use Fairy-Stockfish only as a reference opponent for armies made of Queen, Rook, Bishop, Knight, Skirmisher and Warden.
+- Piece names follow a mythical-creature theme: well-known creatures whose lore hints at the ability. The ids `centurion`, `skirmisher` and `hunter` are shown as **Werewolf**, **Goblin** and **Vampire** (display names only, in `PIECE_META`). Bomber, Discus and Warden keep their names for now.
+- The owner is playtesting to settle the piece set and costs. **The AI opponent is on hold until then.** The research for it is in `reports/Variant chess engines for Draft Chess.md`. Its conclusion: build an alpha-beta bot on `shared/engine.js`, and use Fairy-Stockfish only as a reference opponent for armies made of Queen, Rook, Bishop, Knight, Goblin and Warden.
 - The owner has the domain "mythocheck"; the custom domain isn't connected yet (steps in `docs/DEPLOY.md`).
 - `reports/` and `research_notes/` are untracked on purpose. Don't commit them unless asked.
 
@@ -13,7 +14,7 @@ A chess-variant prototype being playtested online: 8×10 board, each player draf
 
 ```bash
 npm install
-npm test                                            # node:test, engine + server (32 tests)
+npm test                                            # node:test, engine + server (33 tests)
 npm start                                           # http://localhost:3000, admin at /admin with token "dev"
 PORT=3210 PGLITE_DIR=memory:// node server/index.js # throwaway server with an in-memory DB
 ```

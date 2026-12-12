@@ -13,7 +13,7 @@ A chess variant on an **8×10 board** where each player spends **100 points** dr
 - Anonymous guest identity per browser, no sign-up. Display names can be changed in Settings.
 - Refresh, a closed tab or a dropped connection restores the same seat, draft, board and turn.
 - Tap-tap or click-click to move, plus drag and drop. Works on phones and desktops.
-- Legal-move dots, last-move highlight, red check glow, whose-turn status and tab title, Bomber blast preview, frozen-piece markers, thrown-disk markers, Hunter range badges, and centre squares outlined for the Centurion.
+- Legal-move dots, last-move highlight, red check glow, whose-turn status and tab title, Bomber blast preview, frozen-piece markers, thrown-disk markers, Vampire range badges, and centre squares outlined for the Werewolf.
 - Tap any piece (yours or theirs) for its rules and an engine-generated **movement diagram**. A full Pieces guide page has every piece.
 - Move list with replay (arrow keys), board flip, resign, draw offers, **rematch** (colours swap), claim the win when the opponent leaves, sounds, and a post-game rating/feedback form.
 - **Two tutorials** (skippable and replayable): *I know chess* goes straight to the board differences, the draft and a hands-on move with each new piece. *New to chess* first covers making a move, capturing and getting out of check (by moving, blocking and capturing).
@@ -55,7 +55,7 @@ Other files: `purchases.csv` (every buy, in order, with cost, squares and budget
 curl -H "Authorization: Bearer $ADMIN_TOKEN" "https://<your-url>/api/admin/export/sides.csv?rules=0.2.0" -o sides.csv
 ```
 
-Move notation is long algebraic with letters K Q R B N, X (Bomber), C (Centurion), D (Discus), M (Medusa), S (Skirmisher), W (Warden) and H (Hunter). Suffixes: `x` capture, `>` Discus throw, `*` Bomber explosion, `^` disk pick-up, `=Q` promotion, `+`/`#` check/mate.
+Move notation is long algebraic with letters K Q R B N, X (Bomber), L (Werewolf), D (Discus), M (Medusa), G (Goblin), W (Warden) and V (Vampire). Suffixes: `x` capture, `>` Discus throw, `*` Bomber explosion, `^` disk pick-up, `=Q` promotion, `+`/`#` check/mate.
 
 ## Project layout
 

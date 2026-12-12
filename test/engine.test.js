@@ -4,7 +4,7 @@ import {
   newGameState, draftPlace, draftDone, legalMoves, playMove, positionFromPieces, sqIndex, sqName,
   frozenSet, kingThreatened, validateArmy, applyArmies, replay, budgetLeft, placementOptions, pieceAt,
 } from '../shared/engine.js';
-import { RULES, PROMOTION_TYPES } from '../shared/config.js';
+import { RULES, PROMOTION_TYPES, PIECE_META } from '../shared/config.js';
 
 const dests = (s, from) => {
   const pid = s.board[sqIndex(from)];
@@ -133,7 +133,7 @@ test('bomber: a king standing behind a capturable piece is in check', () => {
   assert.equal(s2.check, null);
 });
 
-test('centurion: king moves off-centre, queen moves from a centre square', () => {
+test('werewolf (centurion): king moves off-centre, queen moves from a centre square', () => {
   let s = positionFromPieces(K([['w', 'centurion', 'c4']]));
   assert.equal(dests(s, 'c4').length, 8);
   s = positionFromPieces(K([['w', 'centurion', 'd5']]));
@@ -200,7 +200,7 @@ test('medusa: rook moves, freezes adjacent enemies (not kings); frozen pieces ca
   assert.ok(legalMoves(k).length > 0);
 });
 
-test('skirmisher: forward or back, captures diagonally forward, never promotes', () => {
+test('goblin (skirmisher): forward or back, captures diagonally forward, never promotes', () => {
   let s = positionFromPieces(K([['w', 'skirmisher', 'd5'], ['b', 'pawn', 'c6'], ['b', 'pawn', 'e4']]));
   assert.deepEqual(dests(s, 'd5'), ['c6', 'd4', 'd6']);
   s = positionFromPieces(K([['w', 'skirmisher', 'a10']]));
@@ -216,7 +216,7 @@ test('warden: king steps plus two straight, no jumping', () => {
   assert.equal(d.length, 7 + 3);
 });
 
-test('hunter: diagonal range 2, grows by one per capture', () => {
+test('vampire (hunter): diagonal range 2, grows by one per capture', () => {
   let s = positionFromPieces(K([['w', 'hunter', 'c3'], ['b', 'pawn', 'e5'], ['b', 'pawn', 'a8']]));
   assert.ok(!dests(s, 'c3').includes('f6'));
   assert.ok(dests(s, 'c3').includes('e5'));
@@ -280,6 +280,11 @@ test('replay from the stored start layout reproduces the game', () => {
   assert.deepEqual(states.at(-1).board, cur.board);
 });
 
+test('every piece has its own notation letter (position keys depend on it)', () => {
+  const letters = Object.values(PIECE_META).map((m) => m.letter);
+  assert.equal(new Set(letters).size, letters.length, `duplicate letter in ${letters.join(' ')}`);
+});
+
 test('threefold repetition draws automatically', () => {
   let s = positionFromPieces([['w', 'king', 'a1'], ['b', 'king', 'h10'], ['w', 'rook', 'd4'], ['b', 'rook', 'e7']]);
   const cycle = [{ from: 'd4', to: 'd5' }, { from: 'e7', to: 'e6' }, { from: 'd5', to: 'd4' }, { from: 'e6', to: 'e7' }];
@@ -313,7 +318,7 @@ test('legal move generation is fast enough for a full army position', () => {
   assert.equal(RULES.budget, 100);
 });
 
-test('promotion with a capture into a Hunter starts at range 2 (the kill was the pawn\'s)', () => {
+test('promotion with a capture into a Vampire starts at range 2 (the kill was the pawn\'s)', () => {
   const s = positionFromPieces([['w', 'king', 'a1'], ['b', 'king', 'h10'], ['w', 'pawn', 'c9'], ['b', 'rook', 'd10']]);
   const r = playMove(s, { from: 'c9', to: 'd10', promo: 'hunter' });
   assert.ok(r.ok, r.error);

@@ -65,6 +65,9 @@ export const BUYABLE_TYPES = ['queen', 'rook', 'bishop', 'knight', ...VARIANT_TY
 export const PROMOTION_TYPES = BUYABLE_TYPES.filter((t) => !RULES.promotionExcludes.includes(t));
 
 // Display names + one-letter codes used in move notation.
+// Letters must be unique: the repetition check builds position keys from them.
+// Some ids are old working names kept so stored games and saved armies still
+// load: centurion = Werewolf, skirmisher = Goblin, hunter = Vampire.
 export const PIECE_META = {
   king: { name: 'King', letter: 'K' },
   queen: { name: 'Queen', letter: 'Q' },
@@ -73,12 +76,12 @@ export const PIECE_META = {
   knight: { name: 'Knight', letter: 'N' },
   pawn: { name: 'Pawn', letter: 'P' },
   bomber: { name: 'Bomber', letter: 'X' },
-  centurion: { name: 'Centurion', letter: 'C' },
+  centurion: { name: 'Werewolf', letter: 'L' },
   discus: { name: 'Discus', letter: 'D' },
   medusa: { name: 'Medusa', letter: 'M' },
-  skirmisher: { name: 'Skirmisher', letter: 'S' },
+  skirmisher: { name: 'Goblin', letter: 'G' },
   warden: { name: 'Warden', letter: 'W' },
-  hunter: { name: 'Hunter', letter: 'H' },
+  hunter: { name: 'Vampire', letter: 'V' },
 };
 
 export function pieceCost(type) {
